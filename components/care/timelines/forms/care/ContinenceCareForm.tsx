@@ -734,7 +734,7 @@ export default function ContinenceCareForm({
                 title="Concern identified"
               >
                 Record any action or escalation completed in line with the
-                person's care plan and local procedure.
+                person&apos;s care plan and local procedure.
               </FormAlert>
 
               <FormMultiSelect

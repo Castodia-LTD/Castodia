@@ -386,7 +386,7 @@ export default function ServiceUserReviewsPage({ readOnly = false }: { readOnly?
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold text-slate-950">Monthly Check-Ins</h2>
-              <p className="mt-1 text-sm text-slate-500">Keep the person's voice, choices and lived experience visible month by month.</p>
+              <p className="mt-1 text-sm text-slate-500">Keep the person&apos;s voice, choices and lived experience visible month by month.</p>
             </div>
             {!readOnly ? <CastodiaButton onClick={() => setEditing(true)}>
               <span className="inline-flex items-center gap-2"><Plus size={17} /> New monthly check-in</span>
@@ -400,7 +400,7 @@ export default function ServiceUserReviewsPage({ readOnly = false }: { readOnly?
               <div className="py-8 text-center">
                 <CalendarDays className="mx-auto text-teal-600" size={34} />
                 <h2 className="mt-3 text-lg font-semibold text-slate-950">No monthly check-ins yet</h2>
-                <p className="mt-1 text-sm text-slate-500">Create the first check-in to begin a monthly record of the person's views and agreed actions.</p>
+                <p className="mt-1 text-sm text-slate-500">Create the first check-in to begin a monthly record of the person&apos;s views and agreed actions.</p>
               </div>
             </CastodiaCard>
           ) : (
@@ -432,7 +432,7 @@ export default function ServiceUserReviewsPage({ readOnly = false }: { readOnly?
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.12em] text-teal-600">Monthly check-in</p>
                 <h2 className="mt-1 text-2xl font-semibold text-slate-950">{serviceUserName}</h2>
-                <p className="mt-1 text-sm text-slate-500">Ask the questions directly wherever possible and record the person's own words when they add meaning.</p>
+                <p className="mt-1 text-sm text-slate-500">Ask the questions directly wherever possible and record the person&apos;s own words when they add meaning.</p>
               </div>
               <CastodiaButton variant="secondary" onClick={() => { setEditing(false); resetForm(); }}>Cancel</CastodiaButton>
             </div>
@@ -461,7 +461,7 @@ export default function ServiceUserReviewsPage({ readOnly = false }: { readOnly?
           </div>
 
           <CastodiaCard padding="md">
-            <h2 className="text-lg font-semibold text-slate-950">The person's own summary</h2>
+            <h2 className="text-lg font-semibold text-slate-950">The person&apos;s own summary</h2>
             <p className="mt-1 text-sm text-slate-500">What went well this month, what would they like to change, or what matters most right now?</p>
             <textarea value={serviceUserComments} onChange={(event) => setServiceUserComments(event.target.value)} rows={4} className="mt-4 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15" placeholder="Use the person's own words where possible..." />
           </CastodiaCard>
@@ -519,7 +519,7 @@ export default function ServiceUserReviewsPage({ readOnly = false }: { readOnly?
             <textarea value={actions} onChange={(event) => setActions(event.target.value)} rows={5} className="mt-4 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-500/15" placeholder={"Example: Arrange visit to local music group\nReview transport support for college"} />
             <label className="mt-4 flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
               <input type="checkbox" checked={serviceUserConfirmed} onChange={(event) => setServiceUserConfirmed(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500" />
-              <span><strong className="font-semibold text-slate-900">Person involved in the check-in</strong><br />Confirm that the person's views were sought and the check-in was discussed with them, or with their representative where appropriate.</span>
+              <span><strong className="font-semibold text-slate-900">Person involved in the check-in</strong><br />Confirm that the person&apos;s views were sought and the check-in was discussed with them, or with their representative where appropriate.</span>
             </label>
           </CastodiaCard>
 
