@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { StaffPhoto } from "@/components/care/shared/StaffPhoto";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -886,21 +886,12 @@ export default function StaffHubPage({
         <div className="flex flex-col gap-6 px-5 py-6 sm:px-7 sm:py-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-center">
             <div className="relative flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-blue-500 to-teal-400 shadow-sm ring-4 ring-white">
-              {staff.photo_url ? (
-                <Image
-                  src={staff.photo_url}
-                  alt={`${staff.full_name}'s profile`}
-                  fill
-                  sizes="96px"
-                  className="object-cover"
-                />
-              ) : initials ? (
-                <span className="text-2xl font-bold text-white">
-                  {initials}
-                </span>
+              <StaffPhoto staffId={staff.id} storedPhoto={staff.photo_url}
+                          alt={staff.full_name} sizes="96px" fallback={initials ? (
+                <span className="text-2xl font-bold text-white">{initials}</span>
               ) : (
                 <UserRound className="h-10 w-10 text-white" />
-              )}
+              )} />
             </div>
 
             <div className="min-w-0">

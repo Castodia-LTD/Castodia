@@ -23,18 +23,26 @@ const securityHeaders = [
   },
 ];
 
+// Opt in on a preview deployment and review browser CSP reports before enforcement.
+if (process.env.CASTODIA_CSP_REPORT_ONLY === "true") {
+  securityHeaders.push({
+    key: "Content-Security-Policy-Report-Only",
+    value: [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https://*.supabase.co",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+    ].join("; "),
+  });
+}
+
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.1.75"],
-
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "ijlvsfypeesmlognujbs.supabase.co",
-        pathname: "/storage/v1/object/public/staff-photos/**",
-      },
-    ],
-  },
 
   async headers() {
     return [
@@ -42,6 +50,10 @@ const nextConfig: NextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
+      ...["/api/:path*", "/care/:path*", "/core/:path*", "/family/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      })),
     ];
   },
 
