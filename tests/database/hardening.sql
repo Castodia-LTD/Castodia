@@ -10,12 +10,23 @@ create schema private;
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
 $$;
+create function auth.role() returns text language sql stable as $$
+  select current_setting('request.jwt.claim.role', true)
+$$;
 create function storage.foldername(name text) returns text[] language sql immutable as $$
   select string_to_array(name, '/')
 $$;
 
-create table public.profiles (id uuid primary key, organisation_id uuid, role text, is_active boolean);
+create table public.profiles (
+  id uuid primary key, organisation_id uuid, role text, is_active boolean,
+  email text, first_name text, full_name text, photo_url text, surname text, updated_at timestamptz
+);
+create table public.family_users (auth_user_id uuid, service_user_id uuid, is_active boolean);
+grant select, insert, update on public.profiles to authenticated;
+grant select on public.family_users to authenticated;
+grant usage on schema auth to authenticated;
 create table public.service_users (id uuid primary key, organisation_id uuid, is_active boolean);
+grant select on public.service_users to authenticated;
 create table public.staff_service_user_access (staff_id uuid, service_user_id uuid);
 create table public.medication_profiles (id uuid primary key, service_user_id uuid, active boolean);
 create table public.medication_rounds (id uuid primary key, organisation_id uuid, service_user_id uuid, round_name text);
@@ -55,12 +66,13 @@ $$;
 create function public.record_medication_event(uuid, uuid, text, text, text, timestamptz, uuid)
 returns jsonb language sql as $$ select jsonb_build_object('fixture_engine', true) $$;
 
+\ir ../../supabase/migrations/20261129100500_version_profile_and_service_photo_guards.sql
 \ir ../../supabase/migrations/20261129101500_medication_administration_authorisation.sql
 \ir ../../supabase/migrations/20261129103000_private_staff_photos.sql
 
 begin;
 
-insert into profiles values
+insert into profiles (id, organisation_id, role, is_active) values
  ('00000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','manager',true),
  ('00000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','support',true),
  ('00000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000002','manager',true),
@@ -106,6 +118,9 @@ $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
 select pg_temp.medication(1,1,1,1);
+select pg_temp.expect_denied($q$update public.profiles set role = 'castodia_owner' where id = '00000000-0000-0000-0000-000000000001'$q$);
+select pg_temp.expect_denied($q$insert into public.profiles (id, role) values ('00000000-0000-0000-0000-000000000011','castodia_owner')$q$);
+update public.profiles set full_name = 'Fixture manager' where id = '00000000-0000-0000-0000-000000000001';
 select pg_temp.expect_denied('select pg_temp.medication(1,2,1,1)');
 select pg_temp.expect_denied('select pg_temp.medication(1,1,1,2)');
 select pg_temp.expect_denied('select pg_temp.medication(1,1,2,1)');
@@ -148,6 +163,16 @@ insert into storage.objects values ('staff-photos','00000000-0000-0000-0000-0000
 set local role anon;
 do $$ begin
   if exists (select 1 from storage.objects) then raise exception 'Anonymous staff photo access'; end if;
+end $$;
+reset role;
+insert into storage.objects values
+ ('service-user-photos','20000000-0000-0000-0000-000000000001/profile-test.jpg');
+insert into public.family_users values
+ ('00000000-0000-0000-0000-000000000009','20000000-0000-0000-0000-000000000001',true);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000009',true);
+do $$ begin
+  if (select count(*) from storage.objects) <> 1 then raise exception 'Linked family photo visibility is incorrect'; end if;
 end $$;
 reset role;
 do $$ begin
