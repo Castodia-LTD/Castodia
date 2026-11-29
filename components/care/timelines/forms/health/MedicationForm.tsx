@@ -5,19 +5,20 @@ import MedicationAdministrationForm from "@/features/care/manager/emar/component
 type Props = {
   serviceUserId: string;
   onSaved?: () => void;
-  onCreateTimelineEntry?: (summary: string) => Promise<void>;
+  entryTime?: string;
 };
 
 export default function MedicationForm({
   serviceUserId,
   onSaved,
-  onCreateTimelineEntry,
+  entryTime,
 }: Props) {
   return (
     <MedicationAdministrationForm
+      key={serviceUserId}
       serviceUserId={serviceUserId}
       onSaved={onSaved}
-      onCreateTimelineEntry={onCreateTimelineEntry}
+      entryTime={entryTime}
     />
   );
 }

@@ -54,6 +54,48 @@ begin
 end
 $$;
 
+-- Direct browser writes would bypass stock and timeline effects.
+do $$
+begin
+  begin
+    insert into public.medication_administrations (
+      service_user_id, medication_profile_id, administered_by,
+      round, status, administered_at, administration_date
+    ) values (
+      'a7100000-0000-4000-8000-000000000003', 'a7100000-0000-4000-8000-000000000004',
+      'a7100000-0000-4000-8000-000000000001', 'AM', 'Administered',
+      now() + interval '3 days', current_date + 3
+    );
+    raise exception 'Direct medication insert bypassed the engine';
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+
+-- A retry via the UI batch endpoint must reuse the existing engine event.
+select public.record_medication_batch(
+  'a7100000-0000-4000-8000-000000000003', now(),
+  '[{"request_id":"a7100000-0000-4000-8000-000000000005","medication_profile_id":"a7100000-0000-4000-8000-000000000004","round":"AM","status":"Administered"}]'::jsonb
+);
+
+do $$
+begin
+  begin
+    perform public.record_medication_batch(
+      'a7100000-0000-4000-8000-000000000003', now() + interval '2 days',
+      '[
+        {"request_id":"a7100000-0000-4000-8000-000000000007","medication_profile_id":"a7100000-0000-4000-8000-000000000004","round":"AM","status":"Administered"},
+        {"request_id":"a7100000-0000-4000-8000-000000000008","medication_profile_id":"a7100000-0000-4000-8000-000000000009","round":"AM","status":"Administered"}
+      ]'::jsonb
+    );
+    raise exception 'Invalid second medication was accepted';
+  exception when insufficient_privilege then
+    null;
+  end;
+end
+$$;
+
 reset role;
 do $$
 begin
