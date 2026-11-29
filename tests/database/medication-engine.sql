@@ -18,12 +18,20 @@ values
  ('a7100000-0000-4000-8000-000000000004', 'a7100000-0000-4000-8000-000000000003',
   'Fictional test medication', '1 tablet', 'AM', 1, 'tablet');
 
+insert into public.medication_missed_dose_rules
+ (organisation_id, service_user_id, medication_profile_id, rule_name, rule_type, threshold_count, created_by)
+values
+ ('a7100000-0000-4000-8000-000000000002', 'a7100000-0000-4000-8000-000000000003',
+  'a7100000-0000-4000-8000-000000000004', 'Fictional missed-dose rule', 'consecutive', 1,
+  'a7100000-0000-4000-8000-000000000001');
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'a7100000-0000-4000-8000-000000000001', true);
 do $$
 declare
   first_result jsonb;
   retry_result jsonb;
+  refused_result jsonb;
 begin
   first_result := public.record_medication_event(
     'a7100000-0000-4000-8000-000000000005', 'a7100000-0000-4000-8000-000000000004',
@@ -35,6 +43,13 @@ begin
   );
   if first_result is null or first_result is distinct from retry_result then
     raise exception 'Engine idempotency failed';
+  end if;
+  refused_result := public.record_medication_event(
+    'a7100000-0000-4000-8000-000000000006', 'a7100000-0000-4000-8000-000000000004',
+    'AM', 'Refused', 'Fictional regression refusal', now() + interval '1 day'
+  );
+  if jsonb_array_length(refused_result->'manager_review_ids') is distinct from 1 then
+    raise exception 'Expected a manager review on the missed-dose threshold';
   end if;
 end
 $$;
@@ -53,8 +68,12 @@ begin
     raise exception 'Expected exactly one matching stock movement';
   end if;
   if (select count(*) from public.timeline_entries
-    where service_user_id = 'a7100000-0000-4000-8000-000000000003') <> 1 then
-    raise exception 'Expected exactly one timeline record';
+    where service_user_id = 'a7100000-0000-4000-8000-000000000003') <> 2 then
+    raise exception 'Expected one timeline record per administration attempt';
+  end if;
+  if (select count(*) from public.medication_manager_reviews
+    where medication_profile_id = 'a7100000-0000-4000-8000-000000000004' and status = 'open') <> 1 then
+    raise exception 'Expected exactly one open manager review';
   end if;
 end
 $$;
