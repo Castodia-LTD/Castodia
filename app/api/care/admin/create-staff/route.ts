@@ -169,7 +169,8 @@ export async function POST(
         `
           id,
           organisation_id,
-          role
+          role,
+          is_active
         `,
       )
       .eq(
@@ -198,6 +199,7 @@ export async function POST(
      */
 
     if (
+      creatorProfile.is_active !== true ||
       creatorProfile.role !==
       "manager"
     ) {

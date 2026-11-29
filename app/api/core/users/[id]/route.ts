@@ -1,5 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+
+import { requireCoreUser } from "@/lib/core/auth/requireCoreUser";
 
 type CastodiaRole = "castodia_owner" | "castodia_admin";
 
@@ -8,88 +9,12 @@ const allowedRoles: CastodiaRole[] = [
   "castodia_admin",
 ];
 
-function getClients() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!url || !anonKey || !serviceRoleKey) {
-    throw new Error("Supabase environment variables are missing.");
-  }
-
-  return {
-    authClient: createClient(url, anonKey, {
-      auth: { persistSession: false },
-    }),
-    adminClient: createClient(url, serviceRoleKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    }),
-  };
-}
-
-async function requireOwner(request: NextRequest) {
-  const authorization = request.headers.get("authorization");
-
-  if (!authorization?.startsWith("Bearer ")) {
-    return {
-      error: NextResponse.json(
-        { error: "Not authenticated." },
-        { status: 401 }
-      ),
-    };
-  }
-
-  const token = authorization.slice("Bearer ".length);
-  const { authClient, adminClient } = getClients();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await authClient.auth.getUser(token);
-
-  if (authError || !user) {
-    return {
-      error: NextResponse.json(
-        { error: "Invalid session." },
-        { status: 401 }
-      ),
-    };
-  }
-
-  const { data: profile, error: profileError } =
-    await adminClient
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-  if (
-    profileError ||
-    profile?.role !== "castodia_owner"
-  ) {
-    return {
-      error: NextResponse.json(
-        {
-          error:
-            "Only a Castodia Owner can manage administrator users.",
-        },
-        { status: 403 }
-      ),
-    };
-  }
-
-  return { user, adminClient };
-}
-
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const access = await requireOwner(request);
+    const access = await requireCoreUser(request, true);
 
     if ("error" in access) {
       return access.error;
@@ -244,7 +169,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const access = await requireOwner(request);
+    const access = await requireCoreUser(request, true);
 
     if ("error" in access) {
       return access.error;

@@ -35,7 +35,7 @@ export async function POST(
       error: profileError,
     } = await supabase
       .from("profiles")
-      .select("role")
+      .select("role, is_active")
       .eq("id", user.id)
       .single();
 
@@ -46,7 +46,8 @@ export async function POST(
     }
 
     if (
-      !profile?.role ||
+      profile?.is_active !== true ||
+      !profile.role ||
       !ALLOWED_ROLES.includes(
         profile.role,
       )

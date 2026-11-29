@@ -22,10 +22,11 @@ export async function POST(request: NextRequest) {
     const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: profile, error: profileError } = await admin.from("profiles").select("id, role, organisation_id, is_active").eq("id", user.id).maybeSingle();
     if (profileError) throw new Error(profileError.message);
-    if (!profile || profile.is_active === false || !["manager", "support"].includes(profile.role)) return NextResponse.json({ error: "You do not have permission to report an issue." }, { status: 403 });
+    if (!profile || profile.is_active !== true || !["manager", "support"].includes(profile.role)) return NextResponse.json({ error: "You do not have permission to report an issue." }, { status: 403 });
     if (!profile.organisation_id) return NextResponse.json({ error: "Your profile is not connected to an organisation." }, { status: 400 });
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid report." }, { status: 400 });
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const description = typeof body.description === "string" ? body.description.trim() : "";
     const affectedArea = typeof body.affectedArea === "string" ? body.affectedArea.trim() : null;
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
 
     if (error) throw new Error(error.message);
     return NextResponse.json({ ticket }, { status: 201 });
-  } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "The issue could not be submitted." }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "The issue could not be submitted." }, { status: 500 });
   }
 }

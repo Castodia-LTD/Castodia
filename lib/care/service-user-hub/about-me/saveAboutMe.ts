@@ -1,31 +1,22 @@
-import { createClient } from "@/lib/supabase/server";
+import type { createClient } from "@/lib/supabase/server";
 import type {
   AboutMeFormValues,
   ServiceUserAboutMe,
 } from "./types";
 
 export async function saveAboutMe(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  actorId: string,
   serviceUserId: string,
   values: AboutMeFormValues
 ): Promise<ServiceUserAboutMe> {
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    throw new Error("You must be signed in to update About Me.");
-  }
-
   const { data, error } = await supabase
     .from("service_user_about_me")
     .upsert(
       {
-        service_user_id: serviceUserId,
         ...values,
-        updated_by: user.id,
+        service_user_id: serviceUserId,
+        updated_by: actorId,
         updated_at: new Date().toISOString(),
       },
       {
