@@ -151,13 +151,11 @@ export async function PATCH(
           authUser?.last_sign_in_at ?? null,
       },
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to update administrator.",
+          "Unable to update administrator.",
       },
       { status: 500 }
     );
@@ -236,13 +234,11 @@ export async function DELETE(
     }
 
     return NextResponse.json({ success: true });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to delete administrator.",
+          "Unable to delete administrator.",
       },
       { status: 500 }
     );

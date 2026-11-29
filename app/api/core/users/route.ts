@@ -60,13 +60,11 @@ export async function GET(request: NextRequest) {
     });
 
     return NextResponse.json({ users });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to load administrator users.",
+          "Unable to load administrator users.",
       },
       { status: 500 }
     );
@@ -164,13 +162,11 @@ export async function POST(request: NextRequest) {
       },
       { status: 201 }
     );
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to create administrator.",
+          "Unable to create administrator.",
       },
       { status: 500 }
     );

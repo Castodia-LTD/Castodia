@@ -99,9 +99,7 @@ const generationWindowDays =
       {
         success: false,
         error:
-          error instanceof Error
-            ? error.message
-            : "The Demo Engine could not be run.",
+          "The Demo Engine could not be run.",
       },
       {
         status: 500,

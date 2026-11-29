@@ -406,9 +406,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to create Family access.",
+          "Unable to create Family access.",
       },
       {
         status: 500,

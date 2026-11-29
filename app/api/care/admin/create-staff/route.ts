@@ -312,9 +312,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to create the staff account.",
+          "Unable to create the staff account.",
       },
       { status: 500 },
     );

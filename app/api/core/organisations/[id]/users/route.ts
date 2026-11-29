@@ -110,7 +110,7 @@ export async function POST(
 
       return NextResponse.json(
         {
-          error: organisationError.message,
+          error: "Unable to verify this organisation.",
         },
         {
           status: 500,
@@ -189,7 +189,7 @@ export async function POST(
 
       return NextResponse.json(
         {
-          error: authError.message,
+          error: "Unable to create the sign-in account.",
         },
         {
           status: 400,
@@ -248,7 +248,7 @@ export async function POST(
 
       return NextResponse.json(
         {
-          error: profileError.message,
+          error: "Unable to save the user profile.",
         },
         {
           status: 500,
@@ -279,9 +279,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "The user could not be created.",
+          "The user could not be created.",
       },
       {
         status: 500,

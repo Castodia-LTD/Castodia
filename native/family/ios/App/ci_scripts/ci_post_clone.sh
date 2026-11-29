@@ -6,6 +6,8 @@ SCRIPT_DIRECTORY="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 REPOSITORY_PATH="${CI_PRIMARY_REPOSITORY_PATH:-$(CDPATH= cd -- "$SCRIPT_DIRECTORY/../../../../.." && pwd)}"
 PROJECT_FILE="$SCRIPT_DIRECTORY/../App.xcodeproj/project.pbxproj"
 
+npm --prefix "$REPOSITORY_PATH/native/family" ci --omit=dev --no-audit --no-fund
+
 cd "$REPOSITORY_PATH"
 castodia_version="$(node -p 'require("./package.json").version')"
 

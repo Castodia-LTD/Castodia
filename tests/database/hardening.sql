@@ -21,12 +21,17 @@ create table public.profiles (
   id uuid primary key, organisation_id uuid, role text, is_active boolean,
   email text, first_name text, full_name text, photo_url text, surname text, updated_at timestamptz
 );
+alter table public.profiles enable row level security;
+create policy fixture_profiles on public.profiles for all to authenticated
+using (true) with check (true);
 create table public.family_users (auth_user_id uuid, service_user_id uuid, is_active boolean);
 grant select, insert, update on public.profiles to authenticated;
 grant select on public.family_users to authenticated;
 grant usage on schema auth to authenticated;
 create table public.service_users (id uuid primary key, organisation_id uuid, is_active boolean);
 grant select on public.service_users to authenticated;
+alter table public.service_users enable row level security;
+create policy fixture_people on public.service_users for select to authenticated using (true);
 create table public.staff_service_user_access (staff_id uuid, service_user_id uuid);
 create table public.medication_profiles (id uuid primary key, service_user_id uuid, active boolean);
 create table public.medication_rounds (id uuid primary key, organisation_id uuid, service_user_id uuid, round_name text);
@@ -69,6 +74,7 @@ returns jsonb language sql as $$ select jsonb_build_object('fixture_engine', tru
 \ir ../../supabase/migrations/20261129100500_version_profile_and_service_photo_guards.sql
 \ir ../../supabase/migrations/20261129101500_medication_administration_authorisation.sql
 \ir ../../supabase/migrations/20261129103000_private_staff_photos.sql
+\ir ../../supabase/migrations/20261129110000_block_inactive_professional_data_access.sql
 
 begin;
 
@@ -152,6 +158,8 @@ select pg_temp.expect_denied('select pg_temp.medication(1,1,4,1)');
 select pg_temp.expect_denied($q$select public.record_medication_event(null,'30000000-0000-0000-0000-000000000001','AM','Administered')$q$);
 do $$ begin
   if exists (select 1 from storage.objects) then raise exception 'Inactive staff photo access'; end if;
+  if exists (select 1 from public.service_users) then raise exception 'Inactive staff direct care data access'; end if;
+  if exists (select 1 from public.profiles) then raise exception 'Inactive staff direct profile access'; end if;
 end $$;
 
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000005',true);
