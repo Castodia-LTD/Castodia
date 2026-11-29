@@ -88,7 +88,7 @@ export async function POST(
     } = await adminClient
       .from("profiles")
       .select(
-        "id, role, organisation_id",
+        "id, role, organisation_id, is_active",
       )
       .eq("id", user.id)
       .limit(2);
@@ -113,11 +113,6 @@ export async function POST(
     }
 
     if (managerRows.length > 1) {
-      console.error(
-        "Duplicate profile records detected:",
-        managerRows,
-      );
-
       return NextResponse.json(
         {
           error:
@@ -131,7 +126,7 @@ export async function POST(
 
     const manager = managerRows[0];
 
-    if (manager.role !== "manager") {
+    if (manager.is_active !== true || manager.role !== "manager" || !manager.organisation_id) {
       return NextResponse.json(
         {
           error:
@@ -411,9 +406,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to create Family access.",
+          "Unable to create Family access.",
       },
       {
         status: 500,

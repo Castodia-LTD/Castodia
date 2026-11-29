@@ -1,8 +1,7 @@
 import React from "react";
 import { cn, controlBase } from "./formStyles";
 
-export interface FormTextareaProps
-  extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {}
+export type FormTextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>;
 
 export const FormTextarea = React.forwardRef<
   HTMLTextAreaElement,

@@ -27,7 +27,7 @@ function createSupabaseClients() {
   };
 }
 
-export async function requireCoreUser(request: NextRequest) {
+export async function requireCoreUser(request: NextRequest, ownerOnly = false) {
   const authorization = request.headers.get("authorization");
 
   if (!authorization?.startsWith("Bearer ")) {
@@ -52,14 +52,15 @@ export async function requireCoreUser(request: NextRequest) {
 
   const { data: profile, error: profileError } = await adminClient
     .from("profiles")
-    .select("role")
+    .select("role, is_active")
     .eq("id", user.id)
     .single();
 
   if (
     profileError ||
-    !profile ||
-    !allowedRoles.includes(profile.role as CastodiaCoreRole)
+    profile?.is_active !== true ||
+    !allowedRoles.includes(profile.role as CastodiaCoreRole) ||
+    (ownerOnly && profile.role !== "castodia_owner")
   ) {
     return {
       error: NextResponse.json(

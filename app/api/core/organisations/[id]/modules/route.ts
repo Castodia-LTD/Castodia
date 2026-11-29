@@ -50,13 +50,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
         isConfigured: overrides.has(module.key),
       })),
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to load organisation modules.",
+          "Unable to load organisation modules.",
       },
       { status: 500 },
     );
@@ -112,13 +110,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       moduleKey: body.moduleKey,
       isEnabled: body.isEnabled,
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to update organisation module.",
+          "Unable to update organisation module.",
       },
       { status: 500 },
     );

@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { staffPhotoPath } from "@/lib/care/storage/staffPhotoPath";
+import { StaffPhoto } from "@/components/care/shared/StaffPhoto";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -386,7 +388,7 @@ export default function StaffAdminPage() {
           filePath,
           selectedPhoto,
           {
-            cacheControl: "3600",
+            cacheControl: "0",
             upsert: true,
             contentType:
               selectedPhoto.type,
@@ -400,17 +402,11 @@ export default function StaffAdminPage() {
     }
 
     const {
-      data: { publicUrl },
-    } = supabase.storage
-      .from("staff-photos")
-      .getPublicUrl(filePath);
-
-    const {
       error: profileUpdateError,
     } = await supabase
       .from("profiles")
       .update({
-        photo_url: publicUrl,
+        photo_url: filePath,
       })
       .eq("id", staffId);
 
@@ -424,7 +420,7 @@ export default function StaffAdminPage() {
       );
     }
 
-    return publicUrl;
+    return filePath;
   }
 
   async function saveStaffChanges() {
@@ -448,11 +444,11 @@ export default function StaffAdminPage() {
     try {
       const updates: {
         full_name: string;
-        role: StaffRole;
+        role?: StaffRole;
         photo_url?: null;
       } = {
         full_name: trimmedName,
-        role: editRole,
+        ...(editRole !== editingStaff.role ? { role: editRole } : {}),
       };
 
       if (
@@ -482,6 +478,11 @@ export default function StaffAdminPage() {
           editingStaff.id,
           editPhoto,
         );
+      }
+
+      if (editPhoto || removeExistingPhoto) {
+        const previousPath = staffPhotoPath(editingStaff.photo_url, editingStaff.id);
+        if (previousPath) await supabase.storage.from("staff-photos").remove([previousPath]);
       }
 
       await loadStaff();
@@ -944,22 +945,13 @@ const response = await fetch(
                 >
                   <div className="flex items-start gap-4">
                     <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-gradient-to-br from-blue-500 to-teal-400">
-                      {person.photo_url ? (
-                        <Image
-                          src={
-                            person.photo_url
-                          }
-                          alt={`${person.full_name}'s profile`}
-                          fill
-                          sizes="56px"
-                          className="object-cover"
-                        />
-                      ) : (
+                      <StaffPhoto staffId={person.id} storedPhoto={person.photo_url}
+                          alt={person.full_name} sizes="56px" fallback={
                         <span className="text-sm font-bold text-white">
                           {personInitials ||
                             "?"}
                         </span>
-                      )}
+                      } />
                     </div>
 
                     <div className="min-w-0 flex-1">
@@ -1084,19 +1076,10 @@ const response = await fetch(
                         unoptimized
                         className="object-cover"
                       />
-                    ) : editingStaff.photo_url &&
-                      !removeExistingPhoto ? (
-                      <Image
-                        src={
-                          editingStaff.photo_url
-                        }
-                        alt={`${editingStaff.full_name}'s profile`}
-                        fill
-                        sizes="96px"
-                        className="object-cover"
-                      />
                     ) : (
-                      <span className="text-xl font-bold text-white">
+                      <StaffPhoto staffId={editingStaff.id}
+                        storedPhoto={removeExistingPhoto ? null : editingStaff.photo_url}
+                        alt={editingStaff.full_name} sizes="96px" fallback={<span className="text-xl font-bold text-white">
                         {editFullName
                           .trim()
                           .split(/\s+/)
@@ -1107,7 +1090,7 @@ const response = await fetch(
                               .toUpperCase(),
                           )
                           .join("") || "?"}
-                      </span>
+                      </span>} />
                     )}
                   </div>
 

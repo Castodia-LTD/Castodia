@@ -44,47 +44,6 @@ export default function TimelineEntryPanel({
     await onSaved();
   }
 
-  async function createMedicationTimelineEntry(summary: string) {
-    if (form.saving) return;
-
-    form.setSaving?.(true);
-    form.setSaveError?.(null);
-
-    try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-
-      if (userError || !user) {
-        form.setSaveError?.("You must be logged in to create an entry.");
-        return;
-      }
-
-      const eventTime = combineDateAndTime(new Date(), form.entryTime);
-      const { error } = await supabase.from("timeline_entries").insert({
-        service_user_id: serviceUserId,
-        created_by: user.id,
-        entry_type: "Medication",
-        content: summary,
-        event_time: eventTime,
-      });
-
-      if (error) {
-        form.setSaveError?.(error.message);
-        return;
-      }
-
-      await completeSave();
-    } catch (error) {
-      form.setSaveError?.(
-        error instanceof Error ? error.message : "The entry could not be saved.",
-      );
-    } finally {
-      form.setSaving?.(false);
-    }
-  }
-
   async function addEntry() {
     if (form.saving) return;
 
@@ -321,7 +280,6 @@ export default function TimelineEntryPanel({
                   if (!form.saving) form.closeAndReset();
                   await onSaved();
                 }}
-                onCreateTimelineEntry={createMedicationTimelineEntry}
                 {...form}
               />
             ) : (

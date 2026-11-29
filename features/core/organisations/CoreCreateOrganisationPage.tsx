@@ -149,7 +149,7 @@ export default function CoreCreateOrganisationPage() {
 
           <fieldset className="space-y-3">
             <legend className="text-sm font-bold text-slate-700">Which care services does this provider operate?</legend>
-            <p className="text-sm text-slate-600">Select all that apply. Each service will have its own staff and manager workspace, while sharing Castodia's person-centred records.</p>
+            <p className="text-sm text-slate-600">Select all that apply. Each service will have its own staff and manager workspace, while sharing Castodia&apos;s person-centred records.</p>
             {([
               { key: "supported_living", label: "Supported Living", description: "House-based support and existing Castodia workflows.", Icon: House },
               { key: "domiciliary", label: "Domiciliary Care", description: "Scheduled home visits, day planners and visit-based rotas.", Icon: CarFront },

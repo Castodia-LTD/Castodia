@@ -119,7 +119,7 @@ export default function DomiciliaryWorkspace() {
             <input type="search" aria-label="Search people or activities" placeholder="Search person or activity…" value={search} onChange={e => setSearch(e.target.value)} className="mt-4 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-cyan-500" />
             <div className="mt-4 divide-y divide-slate-100">
               {loading ? <p className="py-10 text-center text-sm text-slate-500">Gathering care and staff records…</p> :
-                filtered.length === 0 ? <div className="py-12 text-center"><ClipboardList className="mx-auto h-8 w-8 text-slate-300" /><p className="mt-3 text-sm font-semibold text-slate-700">No matching visit requirements</p><p className="mt-1 text-xs text-slate-500">Choose another date or record a person's recurring care needs.</p></div> :
+                filtered.length === 0 ? <div className="py-12 text-center"><ClipboardList className="mx-auto h-8 w-8 text-slate-300" /><p className="mt-3 text-sm font-semibold text-slate-700">No matching visit requirements</p><p className="mt-1 text-xs text-slate-500">Choose another date or record a person&apos;s recurring care needs.</p></div> :
                 filtered.map(visit => {
                   const requirement = requirementMap.get(visit.templateId);
                   const person = personMap.get(visit.personId);

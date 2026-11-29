@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { requireCoreUser } from "@/lib/core/auth/requireCoreUser";
 
 type RouteContext = {
   params: Promise<{
@@ -22,6 +22,9 @@ export async function POST(
   context: RouteContext
 ) {
   try {
+    const access = await requireCoreUser(request);
+    if (access.error) return access.error;
+    const { adminClient: adminSupabase } = access;
     const { id: organisationId } = await context.params;
 
     const body = (await request.json()) as CreateUserBody;
@@ -90,144 +93,6 @@ export async function POST(
       );
     }
 
-    const supabaseUrl =
-      process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-    const supabaseAnonKey =
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    const serviceRoleKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (
-      !supabaseUrl ||
-      !supabaseAnonKey ||
-      !serviceRoleKey
-    ) {
-      console.error(
-        "Missing Supabase server environment variables."
-      );
-
-      return NextResponse.json(
-        {
-          error: "Server configuration is incomplete.",
-        },
-        {
-          status: 500,
-        }
-      );
-    }
-
-    const authorizationHeader =
-      request.headers.get("authorization");
-
-    const accessToken = authorizationHeader?.startsWith(
-      "Bearer "
-    )
-      ? authorizationHeader.slice(7)
-      : null;
-
-    if (!accessToken) {
-      return NextResponse.json(
-        {
-          error: "You must be signed in.",
-        },
-        {
-          status: 401,
-        }
-      );
-    }
-
-    const authenticatedSupabase = createClient(
-      supabaseUrl,
-      supabaseAnonKey,
-      {
-        global: {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        },
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false,
-        },
-      }
-    );
-
-    const {
-      data: { user: requestingUser },
-      error: requestingUserError,
-    } = await authenticatedSupabase.auth.getUser(accessToken);
-
-    if (requestingUserError || !requestingUser) {
-      console.error(
-        "Requesting user authentication error:",
-        requestingUserError
-      );
-
-      return NextResponse.json(
-        {
-          error: "Your CastodiaCore session is invalid or expired.",
-        },
-        {
-          status: 401,
-        }
-      );
-    }
-
-    const adminSupabase = createClient(
-      supabaseUrl,
-      serviceRoleKey,
-      {
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false,
-        },
-      }
-    );
-
-    const {
-      data: requestingProfile,
-      error: requestingProfileError,
-    } = await adminSupabase
-      .from("profiles")
-      .select("id, role")
-      .eq("id", requestingUser.id)
-      .maybeSingle();
-
-    if (requestingProfileError) {
-      console.error(
-        "Core profile lookup error:",
-        requestingProfileError
-      );
-
-      return NextResponse.json(
-        {
-          error:
-            "Your CastodiaCore permissions could not be checked.",
-        },
-        {
-          status: 500,
-        }
-      );
-    }
-
-const isCoreAdmin =
-      requestingProfile?.role === "castodia_admin" ||
-      requestingProfile?.role === "castodia_owner";
-
-    if (!isCoreAdmin) {
-      return NextResponse.json(
-        {
-          error:
-            "You do not have permission to create organisation users.",
-        },
-        {
-          status: 403,
-        }
-      );
-    }
-
     const {
       data: organisation,
       error: organisationError,
@@ -245,7 +110,7 @@ const isCoreAdmin =
 
       return NextResponse.json(
         {
-          error: organisationError.message,
+          error: "Unable to verify this organisation.",
         },
         {
           status: 500,
@@ -324,7 +189,7 @@ const isCoreAdmin =
 
       return NextResponse.json(
         {
-          error: authError.message,
+          error: "Unable to create the sign-in account.",
         },
         {
           status: 400,
@@ -383,7 +248,7 @@ const isCoreAdmin =
 
       return NextResponse.json(
         {
-          error: profileError.message,
+          error: "Unable to save the user profile.",
         },
         {
           status: 500,
@@ -414,9 +279,7 @@ const isCoreAdmin =
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "The user could not be created.",
+          "The user could not be created.",
       },
       {
         status: 500,

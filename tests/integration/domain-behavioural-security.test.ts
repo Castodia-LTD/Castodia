@@ -52,7 +52,6 @@ let suB = "";
 let medA = "";
 let medB = "";
 let carePlanDraftA = "";
-let carePlanPublishedA = "";
 let carePlanB = "";
 let riskA = "";
 let riskB = "";

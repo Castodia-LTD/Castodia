@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireCareManager } from "@/lib/care/auth/requireCareManager";
 
 export const runtime = "nodejs";
 
@@ -12,21 +12,14 @@ function validPoint(value: unknown): value is Coordinates {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient();
-  const { data: auth, error: authError } = await supabase.auth.getUser();
-  if (authError || !auth.user) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
-
-  const { data: profile, error: profileError } = await supabase.from("profiles")
-    .select("organisation_id, role").eq("id", auth.user.id).single();
-  if (profileError || !profile?.organisation_id || !["manager", "admin", "organisation_admin", "owner"].includes(String(profile.role).toLowerCase())) {
-    return NextResponse.json({ error: "Manager access required." }, { status: 403 });
-  }
+  const access = await requireCareManager();
+  if (access.error) return access.error;
 
   let body: { from?: unknown; to?: unknown; profile?: unknown };
   try { body = await request.json(); } catch {
     return NextResponse.json({ error: "Invalid JSON." }, { status: 400 });
   }
-  if (!validPoint(body.from) || !validPoint(body.to) || typeof body.profile !== "string" || !profiles.has(body.profile)) {
+  if (!body || !validPoint(body.from) || !validPoint(body.to) || typeof body.profile !== "string" || !profiles.has(body.profile)) {
     return NextResponse.json({ error: "Supply valid longitude/latitude pairs and travel profile." }, { status: 400 });
   }
   const key = process.env.OPENROUTESERVICE_API_KEY;

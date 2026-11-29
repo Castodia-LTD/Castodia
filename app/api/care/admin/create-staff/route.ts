@@ -169,7 +169,8 @@ export async function POST(
         `
           id,
           organisation_id,
-          role
+          role,
+          is_active
         `,
       )
       .eq(
@@ -198,6 +199,7 @@ export async function POST(
      */
 
     if (
+      creatorProfile.is_active !== true ||
       creatorProfile.role !==
       "manager"
     ) {
@@ -310,9 +312,7 @@ export async function POST(
     return NextResponse.json(
       {
         error:
-          error instanceof Error
-            ? error.message
-            : "Unable to create the staff account.",
+          "Unable to create the staff account.",
       },
       { status: 500 },
     );

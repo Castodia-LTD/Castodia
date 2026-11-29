@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import { staffPhotoPath } from "@/lib/care/storage/staffPhotoPath";
+import { StaffPhoto } from "@/components/care/shared/StaffPhoto";
 import {
   Camera,
   Loader2,
@@ -300,7 +302,7 @@ export default function ManageAdminUsersPage() {
     const { error: uploadError } = await supabase.storage
       .from("staff-photos")
       .upload(filePath, selectedPhoto, {
-        cacheControl: "3600",
+        cacheControl: "0",
         upsert: true,
         contentType: selectedPhoto.type,
       });
@@ -309,13 +311,7 @@ export default function ManageAdminUsersPage() {
       throw new Error(uploadError.message);
     }
 
-    const {
-      data: { publicUrl },
-    } = supabase.storage
-      .from("staff-photos")
-      .getPublicUrl(filePath);
-
-    return publicUrl;
+    return filePath;
   }
 
   async function createAdministrator() {
@@ -432,7 +428,7 @@ export default function ManageAdminUsersPage() {
     setEditFullName(user.full_name);
     setEditRole(user.role);
     setEditPhoto(null);
-    setEditPhotoPreview(user.photo_url ?? null);
+    setEditPhotoPreview(null);
     setRemoveExistingPhoto(false);
   }
 
@@ -475,8 +471,8 @@ export default function ManageAdminUsersPage() {
 
     setSavingUser(true);
 
+    let photoUrl: string | null | undefined;
     try {
-      let photoUrl: string | null | undefined;
 
       if (editPhoto) {
         photoUrl = await uploadProfilePhoto(
@@ -508,6 +504,11 @@ export default function ManageAdminUsersPage() {
         throw new Error(
           result.error || "Unable to update administrator."
         );
+      }
+
+      if (photoUrl !== undefined) {
+        const previousPath = staffPhotoPath(editingUser.photo_url, editingUser.id);
+        if (previousPath) await supabase.storage.from("staff-photos").remove([previousPath]);
       }
 
       closeEdit();
@@ -817,19 +818,12 @@ export default function ManageAdminUsersPage() {
                 <CastodiaCard key={user.id} padding="md">
                   <div className="flex items-start gap-4">
                     <div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-200 bg-gradient-to-br from-blue-500 to-teal-400">
-                      {user.photo_url ? (
-                        <Image
-                          src={user.photo_url}
-                          alt={`${user.full_name}'s profile`}
-                          fill
-                          sizes="56px"
-                          className="object-cover"
-                        />
-                      ) : (
+                      <StaffPhoto staffId={user.id} storedPhoto={user.photo_url}
+                          alt={user.full_name} sizes="56px" fallback={
                         <span className="text-sm font-bold text-white">
                           {getInitials(user.full_name) || "?"}
                         </span>
-                      )}
+                      } />
                     </div>
 
                     <div className="min-w-0 flex-1">
@@ -944,15 +938,19 @@ export default function ManageAdminUsersPage() {
                       alt="Administrator profile"
                       fill
                       sizes="96px"
-                      unoptimized={editPhotoPreview.startsWith("blob:")}
+                      unoptimized
                       className="object-cover"
                     />
-                  ) : editInitials ? (
+                  ) : (
+                    <StaffPhoto staffId={editingUser.id}
+                      storedPhoto={removeExistingPhoto ? null : editingUser.photo_url}
+                      alt={editingUser.full_name} sizes="96px" fallback={editInitials ? (
                     <span className="text-2xl font-bold text-slate-600">
                       {editInitials}
                     </span>
                   ) : (
                     <UserRound className="h-10 w-10 text-slate-500" />
+                  )} />
                   )}
                 </div>
 
@@ -976,7 +974,7 @@ export default function ManageAdminUsersPage() {
                   Change
                 </button>
 
-                {editPhotoPreview ? (
+                {(editPhotoPreview || (editingUser.photo_url && !removeExistingPhoto)) ? (
                   <button
                     type="button"
                     onClick={removeEditPhoto}

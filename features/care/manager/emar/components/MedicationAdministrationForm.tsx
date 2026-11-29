@@ -12,13 +12,14 @@ import {
   ShieldCheck,
   XCircle,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   CastodiaBadge,
   CastodiaButton,
   CastodiaCard,
 } from "@/components/castodia";
+import { combineDateAndTime } from "@/lib/shared/date";
 import { supabase } from "@/lib/supabase";
 
 type Medication = {
@@ -51,9 +52,7 @@ type MedicationOutcome = {
 type Props = {
   serviceUserId: string;
   onSaved?: () => void;
-  onCreateTimelineEntry?: (
-    summary: string
-  ) => Promise<void>;
+  entryTime?: string;
 };
 
 const STATUSES: {
@@ -159,7 +158,7 @@ function getStatusClasses(
 export default function MedicationAdministrationForm({
   serviceUserId,
   onSaved,
-  onCreateTimelineEntry,
+  entryTime,
 }: Props) {
   const [medications, setMedications] = useState<
     Medication[]
@@ -174,6 +173,12 @@ export default function MedicationAdministrationForm({
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRound = useRef(false);
+  const pendingRound = useRef<{
+    fingerprint: string;
+    eventTime: string;
+    requestIds: string[];
+  } | null>(null);
 
   const [errorMessage, setErrorMessage] =
     useState<string | null>(null);
@@ -291,28 +296,18 @@ export default function MedicationAdministrationForm({
     void loadMedications();
   }, [serviceUserId]);
 
-  useEffect(() => {
-    const initialOutcomes: Record<
-      string,
-      MedicationOutcome
-    > = {};
+  function selectRound(round: string) {
+    const roundMedications = medications.filter((medication) => medication.round === round);
+    const selected = roundMedications.some((medication) => !medication.is_prn);
+    const initialOutcomes: Record<string, MedicationOutcome> = {};
 
-    selectedMedications.forEach(
-      (medication) => {
-        initialOutcomes[medication.id] = {
-          selected: !isPrnRound,
-          status: "",
-          reason: "",
-        };
-      }
-    );
+    for (const medication of roundMedications) {
+      initialOutcomes[medication.id] = { selected, status: "", reason: "" };
+    }
 
+    setSelectedRound(round);
     setOutcomes(initialOutcomes);
-  }, [
-    selectedRound,
-    selectedMedications,
-    isPrnRound,
-  ]);
+  }
 
   function updateOutcome(
     medicationId: string,
@@ -346,17 +341,7 @@ export default function MedicationAdministrationForm({
   }
 
   async function handleSave() {
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser();
-
-    if (userError || !user) {
-      alert(
-        "You must be signed in to record medication."
-      );
-      return;
-    }
+    if (savingRound.current) return;
 
     if (!selectedRound) {
       alert("Please select a medication round.");
@@ -377,85 +362,41 @@ export default function MedicationAdministrationForm({
       return;
     }
 
-    const now = new Date();
-
-    const recordsToSave = selectedRecords.map(
-      (medication) => {
-        const outcome =
-          outcomes[medication.id];
-
-        return {
-          service_user_id: serviceUserId,
-
-          medication_profile_id:
-            medication.id,
-
-          administered_by: user.id,
-
-          round: medication.round,
-
-          status: outcome.status,
-
-          reason:
-            outcome.status === "Administered"
-              ? null
-              : outcome.reason || null,
-
-          administered_at:
-            now.toISOString(),
-
-          administration_date:
-            now.toISOString().split("T")[0],
-        };
-      }
-    );
-
+    const events = selectedRecords.map((medication) => ({
+      medication_profile_id: medication.id,
+      round: medication.round,
+      status: outcomes[medication.id].status,
+      reason: outcomes[medication.id].reason.trim() || null,
+    }));
+    const fingerprint = JSON.stringify([serviceUserId, entryTime, events]);
+    const previous = pendingRound.current;
+    const roundRequest = previous?.fingerprint === fingerprint ? previous : {
+      fingerprint,
+      eventTime: entryTime ? combineDateAndTime(new Date(), entryTime) : new Date().toISOString(),
+      requestIds: events.map(() => crypto.randomUUID()),
+    };
+    pendingRound.current = roundRequest;
+    savingRound.current = true;
     setSaving(true);
 
     try {
-      const { error } = await supabase
-        .from("medication_administrations")
-        .insert(recordsToSave);
+      const { error } = await supabase.rpc("record_medication_batch", {
+        p_service_user_id: serviceUserId,
+        p_event_time: roundRequest.eventTime,
+        p_events: events.map((event, index) => ({
+          ...event,
+          request_id: roundRequest.requestIds[index],
+        })),
+      });
 
       if (error) {
-        throw new Error(error.message);
+        if (error.message.includes("structured administration dose")) {
+          throw new Error("A medication has no structured dose. Ask a manager to verify the medication profile before recording this round.");
+        }
+        throw new Error("The round could not be confirmed. Check eMAR before retrying.");
       }
 
-      const summaryLines =
-        selectedRecords.map(
-          (medication) => {
-            const outcome =
-              outcomes[medication.id];
-
-            if (
-              outcome.status ===
-              "Administered"
-            ) {
-              return `${medication.medication_name} ${medication.dose} — administered.`;
-            }
-
-            return `${
-              medication.medication_name
-            } ${medication.dose} — ${outcome.status.toLowerCase()}${
-              outcome.reason
-                ? `: ${outcome.reason}`
-                : ""
-            }.`;
-          }
-        );
-
-      const summary = [
-        `${selectedRound} medication round completed.`,
-        "",
-        ...summaryLines,
-        "",
-        "Recorded via eMAR.",
-      ].join("\n");
-
-      if (onCreateTimelineEntry) {
-        await onCreateTimelineEntry(summary);
-      }
-
+      pendingRound.current = null;
       setSelectedRound("");
       setOutcomes({});
 
@@ -472,6 +413,7 @@ export default function MedicationAdministrationForm({
           : "The medication round could not be saved."
       );
     } finally {
+      savingRound.current = false;
       setSaving(false);
     }
   }
@@ -571,11 +513,8 @@ export default function MedicationAdministrationForm({
               <select
                 id="medication-round"
                 value={selectedRound}
-                onChange={(event) =>
-                  setSelectedRound(
-                    event.target.value
-                  )
-                }
+                onChange={(event) => selectRound(event.target.value)}
+                disabled={saving}
                 className="h-11 w-full appearance-none rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm font-medium text-slate-900 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-100"
               >
                 <option value="">

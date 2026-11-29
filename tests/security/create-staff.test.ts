@@ -19,6 +19,7 @@ type Profile = {
   id: string;
   organisation_id: string | null;
   role: string;
+  is_active?: boolean;
 };
 
 function makeRequest(
@@ -79,7 +80,7 @@ function adminClient(options?: {
       : options.profile;
 
   const single = vi.fn().mockResolvedValue({
-    data: profile,
+    data: profile && { is_active: true, ...profile },
     error: options?.profileError ?? null,
   });
 
@@ -158,6 +159,16 @@ describe(
   () => {
     beforeEach(() => {
       createClientMock.mockReset();
+    });
+
+    test("rejects an inactive manager before privileged writes", async () => {
+      const admin = adminClient({
+        profile: { id: "manager-a", organisation_id: "org-a", role: "manager", is_active: false },
+      });
+      createClientMock.mockReturnValueOnce(authClient()).mockReturnValueOnce(admin.client);
+      const response = await POST(makeRequest(validBody, "valid-token"));
+      expect(response.status).toBe(403);
+      expect(admin.spies.createUser).not.toHaveBeenCalled();
     });
 
     test(

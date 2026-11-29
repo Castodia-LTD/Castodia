@@ -22,7 +22,8 @@ export const FormCheckbox = React.forwardRef<
     },
     ref
   ) => {
-    const checkboxId = id ?? React.useId();
+    const generatedId = React.useId();
+    const checkboxId = id ?? generatedId;
 
     return (
       <label

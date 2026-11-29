@@ -20,17 +20,25 @@ const roleHome: Record<UserRole, string> = {
 };
 
 export async function updateSession(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const matches = (prefix: string) =>
+    pathname === prefix || pathname.startsWith(prefix + "/");
+
+  // API handlers verify their own cookie or bearer credentials.
+  if (matches("/api")) return NextResponse.next({ request });
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      cookieOptions: { secure: process.env.NODE_ENV === "production" },
       cookies: {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) => {
             request.cookies.set(name, value);
           });
@@ -40,41 +48,37 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value, options }) => {
             response.cookies.set(name, value, options);
           });
+          for (const [key, value] of Object.entries(headers)) response.headers.set(key, value);
         },
       },
     },
   );
 
   const {
-    data: { user },
+    data: { user: authenticatedUser },
+    error: authError,
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
-
-  const isFamilyRoute =
-    pathname === "/family" || pathname.startsWith("/family/");
-
-  const isCareSupportRoute = pathname.startsWith("/care/support");
-
-  const isCareManagerRoute =
-    pathname.startsWith("/care/manager") ||
-    pathname.startsWith("/api/care/admin");
-
-  const isCoreRoute =
-    pathname.startsWith("/core") ||
-    pathname.startsWith("/api/core");
-
+  const user = authError ? null : authenticatedUser;
+  const isFamilyRoute = matches("/family");
+  const isCareSupportRoute = matches("/care/support");
+  const isCareManagerRoute = matches("/care/manager");
+  const isCoreRoute = matches("/core");
   const isProfessionalRoute =
     isCareSupportRoute || isCareManagerRoute || isCoreRoute;
 
-  const isProtectedRoute = isFamilyRoute || isProfessionalRoute;
-
-  if (!user && isProtectedRoute) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.search = "";
-    return NextResponse.redirect(loginUrl);
+  function redirect(path: string, error?: string) {
+    const url = request.nextUrl.clone();
+    url.pathname = path;
+    url.search = "";
+    if (error) url.searchParams.set("error", error);
+    const result = NextResponse.redirect(url);
+    for (const cookie of response.cookies.getAll()) result.cookies.set(cookie);
+    result.headers.set("Cache-Control", "private, no-store");
+    return result;
   }
+
+  if (!user && (isFamilyRoute || isProfessionalRoute)) return redirect("/login");
 
   if (!user) return response;
 
@@ -87,12 +91,8 @@ export async function updateSession(request: NextRequest) {
       .limit(1);
 
     if (familyError || !familyRows?.length) {
-      await supabase.auth.signOut();
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = "/login";
-      loginUrl.search = "";
-      loginUrl.searchParams.set("error", "family_access_not_found");
-      return NextResponse.redirect(loginUrl);
+      await supabase.auth.signOut({ scope: "local" });
+      return redirect("/login", "family_access_not_found");
     }
 
     return response;
@@ -102,17 +102,18 @@ export async function updateSession(request: NextRequest) {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, is_active")
     .eq("id", user.id)
     .single();
 
   if (profileError || !profile) {
-    await supabase.auth.signOut();
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.search = "";
-    loginUrl.searchParams.set("error", "profile_not_found");
-    return NextResponse.redirect(loginUrl);
+    await supabase.auth.signOut({ scope: "local" });
+    return redirect("/login", "profile_not_found");
+  }
+
+  if (profile.is_active !== true) {
+    await supabase.auth.signOut({ scope: "local" });
+    return redirect("/login", "account_inactive");
   }
 
   const role = profile.role as UserRole;
@@ -123,12 +124,8 @@ export async function updateSession(request: NextRequest) {
     role === "castodia_owner";
 
   if (!isKnownRole) {
-    await supabase.auth.signOut();
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    loginUrl.search = "";
-    loginUrl.searchParams.set("error", "invalid_role");
-    return NextResponse.redirect(loginUrl);
+    await supabase.auth.signOut({ scope: "local" });
+    return redirect("/login", "invalid_role");
   }
 
   let hasAccess = true;
@@ -146,10 +143,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (!hasAccess) {
-    const authorisedHomeUrl = request.nextUrl.clone();
-    authorisedHomeUrl.pathname = roleHome[role];
-    authorisedHomeUrl.search = "";
-    return NextResponse.redirect(authorisedHomeUrl);
+    return redirect(roleHome[role]);
   }
 
   return response;

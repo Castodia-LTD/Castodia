@@ -22,11 +22,11 @@ export default function DashboardRedirectPage() {
 
       const { data: profile } = await supabase
         .from("profiles")
-        .select("role")
+        .select("role, is_active")
         .eq("id", user.id)
         .single();
 
-      switch (profile?.role) {
+      switch (profile?.is_active === true ? profile.role : null) {
         case "castodia_owner":
         case "castodia_admin":
           router.replace(CASTODIA_PRODUCTS.core.home);

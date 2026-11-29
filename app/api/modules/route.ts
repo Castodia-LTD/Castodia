@@ -49,13 +49,18 @@ export async function GET(request: NextRequest) {
 
     const { data: profile, error: profileError } = await adminClient
       .from("profiles")
-      .select("organisation_id")
+      .select("organisation_id, role, is_active")
       .eq("id", user.id)
       .maybeSingle();
 
     if (profileError) throw new Error(profileError.message);
 
-    let organisationId = profile?.organisation_id ?? null;
+    if (profile && profile.is_active !== true) {
+      return NextResponse.json({ error: "Account is inactive." }, { status: 403 });
+    }
+
+    const careRole = profile?.role === "manager" || profile?.role === "support";
+    let organisationId = careRole ? profile.organisation_id : null;
 
     if (!organisationId) {
       const { data: familyUser, error: familyError } = await adminClient
@@ -67,6 +72,10 @@ export async function GET(request: NextRequest) {
 
       if (familyError) throw new Error(familyError.message);
       organisationId = familyUser?.organisation_id ?? null;
+    }
+
+    if (!organisationId && profile?.role !== "castodia_admin" && profile?.role !== "castodia_owner") {
+      return NextResponse.json({ error: "Organisation access required." }, { status: 403 });
     }
 
     if (!organisationId) {
@@ -103,11 +112,11 @@ export async function GET(request: NextRequest) {
         ]),
       ),
     });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
       {
         error:
-          error instanceof Error ? error.message : "Unable to load module state.",
+          "Unable to load module state.",
       },
       { status: 500 },
     );

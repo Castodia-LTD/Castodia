@@ -55,7 +55,7 @@ export async function resolveCastodiaDestination(
 
   const { data: profileRows, error: profileError } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, is_active")
     .eq("id", userId)
     .limit(1);
 
@@ -64,7 +64,8 @@ export async function resolveCastodiaDestination(
     throw new Error(profileError.message);
   }
 
-  const role = profileRows?.[0]?.role ?? null;
+  const profile = profileRows?.[0];
+  const role = profile?.is_active === true ? profile.role : null;
   if (!role) {
     await supabase.auth.signOut();
     throw new Error("Your account does not have active Castodia access.");
