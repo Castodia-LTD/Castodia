@@ -123,7 +123,7 @@ export function useLoginController({
     setSendingReset(true);
     try {
       await requestPasswordReset(email, `${window.location.origin}/reset-password`);
-      alert("A password reset email has been sent. Please check your inbox.");
+      alert("If the address matches an account, you’ll receive a reset link. Open it in this browser.");
     } catch (error) {
       console.error("Password reset failed:", error);
       alert(error instanceof Error ? error.message : "Unable to send the password reset email.");
