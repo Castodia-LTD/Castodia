@@ -118,15 +118,24 @@ export function useLoginController({
     }
   }
 
-  async function forgotPassword() {
+  async function forgotPassword(
+    report: (message: { text: string; error: boolean }) => void = ({ text }) => alert(text),
+  ) {
     if (sendingReset) return;
+    if (!/^[^\s@]+@[^\s@]+$/.test(email.trim())) {
+      report({ text: "Enter your Castodia email address above, then request a reset link.", error: true });
+      return;
+    }
     setSendingReset(true);
     try {
       await requestPasswordReset(email, `${window.location.origin}/reset-password`);
-      alert("If the address matches an account, you’ll receive a reset link. Open it in this browser.");
+      report({
+        text: "If the address matches a Castodia account, we’ll email a reset link. Check your inbox and junk folder, then open the link in this browser.",
+        error: false,
+      });
     } catch (error) {
       console.error("Password reset failed:", error);
-      alert(error instanceof Error ? error.message : "Unable to send the password reset email.");
+      report({ text: "Couldn’t request a reset link. Check your connection and try again in a few minutes.", error: true });
     } finally {
       setSendingReset(false);
     }

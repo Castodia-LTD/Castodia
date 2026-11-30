@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, UserRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
@@ -10,6 +10,9 @@ import { formRegistry } from "@/lib/care/timelines/formRegistry";
 import { saveRegistry } from "@/lib/care/timelines/saveRegistry";
 import { combineDateAndTime } from "@/lib/shared/date";
 import { GrowthEvidenceFields } from "@/components/care/shared/growth/GrowthEvidenceFields";
+
+import DailyNoteForm from "./DailyNoteForm";
+import { dailyNoteKey, dailyNoteType } from "@/lib/care/timelines/dailyNoteDraft";
 
 type Props = {
   serviceUserId: string;
@@ -31,6 +34,8 @@ export default function TimelineEntryPanel({
   onSaved,
 }: Props) {
   const entryPanelRef = useRef<HTMLDivElement | null>(null);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const dailyNote = form.entryType === dailyNoteType;
   const SelectedForm = formRegistry[form.entryType];
 
   useEffect(() => {
@@ -38,6 +43,34 @@ export default function TimelineEntryPanel({
     entryPanelRef.current.scrollTo({ top: 0, behavior: "smooth" });
     form.setSaveError?.(null);
   }, [form.selectedCategoryId, form.entryType]);
+
+  useEffect(() => {
+    let active = true;
+    let revision = 0;
+    async function checkAccount() {
+      const check = ++revision;
+      const { data, error } = await supabase.auth.getUser();
+      if (active && check === revision && !error) setAccountId(data.user?.id ?? null);
+    }
+
+    void checkAccount();
+    window.addEventListener("online", checkAccount);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") {
+        revision++;
+        setAccountId(null);
+      }
+      if (event === "SIGNED_IN") {
+        setAccountId((previous) => previous === session?.user.id ? previous : null);
+        queueMicrotask(() => { if (active) void checkAccount(); });
+      }
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+      window.removeEventListener("online", checkAccount);
+    };
+  }, []);
 
   async function completeSave() {
     form.closeAndReset();
@@ -197,7 +230,7 @@ export default function TimelineEntryPanel({
               Timeline
             </p>
             <h2 id="timeline-entry-panel-title" className="mt-1 text-xl font-semibold text-slate-950">
-              Add entry
+              {dailyNote ? dailyNoteType : "Add entry"}
             </h2>
           </div>
 
@@ -224,14 +257,38 @@ export default function TimelineEntryPanel({
 
       <div className="space-y-4 px-5 py-5 sm:px-6 sm:py-6">
         {!form.entryType ? (
-          <div className="rounded-[24px] border border-teal-200/70 bg-gradient-to-br from-[#0f766e] via-[#0891b2] to-[#0f766e] p-5 shadow-[0_12px_30px_rgba(13,148,136,0.16)] sm:p-6">
-            <EntryCategoryTiles
-              organisationId={organisationId}
-              selectedCategoryId={form.selectedCategoryId}
-              setSelectedCategoryId={form.setSelectedCategoryId}
-              setEntryType={form.setEntryType}
+          <>
+            <button
+              type="button"
+              disabled={!organisationId || !accountId}
+              className={secondaryActionBase}
+              onClick={() => form.setEntryType(dailyNoteType)}
+            >
+              Daily Note
+            </button>
+            {organisationId && !accountId && (
+              <p className="text-sm text-slate-600">Connect to verify your sign-in before opening a Daily Note.</p>
+            )}
+            <div className="rounded-[24px] border border-teal-200/70 bg-gradient-to-br from-[#0f766e] via-[#0891b2] to-[#0f766e] p-5 shadow-[0_12px_30px_rgba(13,148,136,0.16)] sm:p-6">
+              <EntryCategoryTiles
+                organisationId={organisationId}
+                selectedCategoryId={form.selectedCategoryId}
+                setSelectedCategoryId={form.setSelectedCategoryId}
+                setEntryType={form.setEntryType}
+              />
+            </div>
+          </>
+        ) : dailyNote ? (
+          organisationId && accountId && (
+            <DailyNoteForm
+              key={dailyNoteKey(accountId, organisationId, serviceUserId)}
+              draftKey={dailyNoteKey(accountId, organisationId, serviceUserId)}
+              accountId={accountId}
+              personId={serviceUserId}
+              onSaving={form.setSaving}
+              onSaved={completeSave}
             />
-          </div>
+          )
         ) : (
           <>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

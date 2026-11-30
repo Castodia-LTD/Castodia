@@ -14,6 +14,7 @@ export type AppShellIcon =
   | "settings"
   | "timelines"
   | "handovers"
+  | "help"
   | "organisations"
   | "issues"
   | "admin-users";

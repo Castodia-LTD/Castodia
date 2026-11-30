@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { CASTODIA_PRODUCTS } from "@/config/products";
 import { useNativePlatform } from "@/hooks/native/useNativePlatform";
+import { clearDailyNoteDrafts } from "@/lib/care/timelines/dailyNoteDraft";
 import { supabase } from "@/lib/supabase";
 
 import {
@@ -34,6 +35,14 @@ export function useAppShellController({ links, portal }: Options) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarPreferenceLoaded, setSidebarPreferenceLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticatedShell) return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") clearDailyNoteDrafts();
+    });
+    return () => subscription.unsubscribe();
+  }, [isAuthenticatedShell]);
 
   useEffect(() => {
     setSidebarCollapsed(
@@ -102,6 +111,7 @@ export function useAppShellController({ links, portal }: Options) {
       return;
     }
 
+    clearDailyNoteDrafts();
     setMobileMenuOpen(false);
     router.replace("/");
     router.refresh();

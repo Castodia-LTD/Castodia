@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Image from "next/image";
 import {
   CheckCircle2,
@@ -18,7 +19,7 @@ type WebLoginPageProps = {
   onPasswordChange: (value: string) => void;
 
   onLogin: () => Promise<void>;
-  onForgotPassword: () => Promise<void>;
+  onForgotPassword: (report: (message: { text: string; error: boolean }) => void) => Promise<void>;
 };
 
 export function WebLoginPage({
@@ -31,6 +32,7 @@ export function WebLoginPage({
   onLogin,
   onForgotPassword,
 }: WebLoginPageProps) {
+  const [resetMessage, setResetMessage] = useState<{ text: string; error: boolean } | null>(null);
   return (
     <main className="grid min-h-dvh bg-[#f7f9fb] lg:grid-cols-2">
       {/* Brand panel */}
@@ -175,10 +177,11 @@ export function WebLoginPage({
                     autoCorrect="off"
                     spellCheck={false}
                     value={email}
-                    onChange={(event) =>
-                      onEmailChange(event.target.value)
-                    }
-                    disabled={loggingIn}
+                    onChange={(event) => {
+                      setResetMessage(null);
+                      onEmailChange(event.target.value);
+                    }}
+                    disabled={loggingIn || sendingReset}
                     className="h-14 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 text-base text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-100 disabled:cursor-not-allowed disabled:opacity-60"
                     placeholder="name@organisation.co.uk"
                   />
@@ -220,9 +223,10 @@ export function WebLoginPage({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    void onForgotPassword()
-                  }
+                  onClick={() => {
+                    setResetMessage(null);
+                    void onForgotPassword(setResetMessage);
+                  }}
                   disabled={
                     sendingReset ||
                     loggingIn
@@ -233,6 +237,14 @@ export function WebLoginPage({
                     ? "Sending reset email..."
                     : "Forgotten your password?"}
                 </button>
+                {resetMessage && (
+                  <p
+                    role={resetMessage.error ? "alert" : "status"}
+                    className={resetMessage.error ? "text-sm text-rose-800" : "text-sm text-teal-800"}
+                  >
+                    {resetMessage.text}
+                  </p>
+                )}
               </form>
 
               <div className="mt-8 border-t border-slate-200 pt-6 text-center">

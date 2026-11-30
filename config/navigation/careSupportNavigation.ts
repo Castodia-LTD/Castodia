@@ -37,4 +37,9 @@ export const careSupportNavigation: AppShellLink[] = [
     icon: "safeguarding",
     featureKey: "safeguarding",
   },
+  {
+    href: "/care/support/help",
+    label: "Night shift help",
+    icon: "help",
+  },
 ];
