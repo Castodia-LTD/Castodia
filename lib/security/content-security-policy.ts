@@ -1,3 +1,10 @@
+export const cspReportPath = "/api/security/csp-report";
+export const cspReportGroup = "castodia-csp";
+
+export function cspReportingEnabled() {
+  return process.env.CASTODIA_CSP_REPORTING === "true";
+}
+
 export function contentSecurityPolicyMode() {
   if (process.env.NODE_ENV !== "production") return null;
 

@@ -4,6 +4,9 @@ import type { NextRequest } from "next/server";
 import {
   contentSecurityPolicy,
   contentSecurityPolicyMode,
+  cspReportGroup,
+  cspReportPath,
+  cspReportingEnabled,
 } from "@/lib/security/content-security-policy";
 import { updateSession } from "@/lib/supabase/proxy";
 
@@ -14,11 +17,19 @@ export async function proxy(request: NextRequest) {
     return updateSession(request);
   }
 
-  const policy = contentSecurityPolicy(
+  const reporting = cspReportingEnabled();
+  const scriptPolicy = contentSecurityPolicy(
     randomBytes(16).toString("base64"),
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
   );
+  const policy = reporting
+    ? `${scriptPolicy}; report-to ${cspReportGroup}; report-uri ${cspReportPath}`
+    : scriptPolicy;
   const response = await updateSession(request, policy);
+  if (reporting) {
+    const endpoint = new URL(cspReportPath, request.nextUrl.origin);
+    response.headers.set("Reporting-Endpoints", `${cspReportGroup}="${endpoint.href}"`);
+  }
   response.headers.set(
     mode === "enforce" ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only",
     policy,

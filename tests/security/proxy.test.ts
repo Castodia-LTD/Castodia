@@ -76,6 +76,19 @@ test("keeps the rendering nonce and session cookies when Supabase refreshes a se
   expect(response.cookies.get("fixture-session")?.secure).toBe(true);
 });
 
+test("advertises the same-origin CSP collector only when reporting is enabled", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("CASTODIA_CSP_MODE", "enforce");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://castodia.test");
+  vi.stubEnv("CASTODIA_CSP_REPORTING", undefined);
+  expect((await proxy(request("/login"))).headers.has("reporting-endpoints")).toBe(false);
+
+  vi.stubEnv("CASTODIA_CSP_REPORTING", "true");
+  const response = await proxy(request("/login"));
+  expect(response.headers.get("reporting-endpoints")).toBe('castodia-csp="https://castodia.test/api/security/csp-report"');
+  expect(response.headers.get("content-security-policy")).toContain("report-to castodia-csp; report-uri /api/security/csp-report");
+});
+
 test.each([
   ["manager", "/care/manager"],
   ["manager", "/care/support"],
