@@ -19,7 +19,7 @@ const roleHome: Record<UserRole, string> = {
   castodia_owner: CASTODIA_PRODUCTS.core.home,
 };
 
-export async function updateSession(request: NextRequest) {
+export async function updateSession(request: NextRequest, contentSecurityPolicy?: string) {
   const pathname = request.nextUrl.pathname;
   const matches = (prefix: string) =>
     pathname === prefix || pathname.startsWith(prefix + "/");
@@ -27,7 +27,14 @@ export async function updateSession(request: NextRequest) {
   // API handlers verify their own cookie or bearer credentials.
   if (matches("/api")) return NextResponse.next({ request });
 
-  let response = NextResponse.next({ request });
+  function continueRequest() {
+    const headers = new Headers(request.headers);
+    // Next.js reads this request header to nonce the scripts it generates.
+    if (contentSecurityPolicy) headers.set("Content-Security-Policy", contentSecurityPolicy);
+    return NextResponse.next({ request: { headers } });
+  }
+
+  let response = continueRequest();
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -43,7 +50,7 @@ export async function updateSession(request: NextRequest) {
             request.cookies.set(name, value);
           });
 
-          response = NextResponse.next({ request });
+          response = continueRequest();
 
           cookiesToSet.forEach(({ name, value, options }) => {
             response.cookies.set(name, value, options);

@@ -23,24 +23,6 @@ const securityHeaders = [
   },
 ];
 
-// Opt in on a preview deployment and review browser CSP reports before enforcement.
-if (process.env.CASTODIA_CSP_REPORT_ONLY === "true") {
-  securityHeaders.push({
-    key: "Content-Security-Policy-Report-Only",
-    value: [
-      "default-src 'self'",
-      "base-uri 'self'",
-      "object-src 'none'",
-      "frame-ancestors 'none'",
-      "form-action 'self'",
-      "script-src 'self'",
-      "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob: https://*.supabase.co",
-      "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-    ].join("; "),
-  });
-}
-
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["192.168.1.75"],
 
