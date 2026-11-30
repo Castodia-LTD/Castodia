@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createServerClient: vi.fn(),
@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createServerClient }));
 
 import { updateSession } from "@/lib/supabase/proxy";
+import { proxy } from "@/proxy";
 
 const request = (path: string) => new NextRequest("https://castodia.test" + path);
 
@@ -30,6 +31,49 @@ beforeEach(() => {
     });
     return { auth: { getUser: mocks.getUser, signOut: mocks.signOut }, from: mocks.from };
   });
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+test.each([
+  ["report-only", "content-security-policy-report-only", "content-security-policy"],
+  ["enforce", "content-security-policy", "content-security-policy-report-only"],
+])("uses the same fresh nonce for rendering and the %s header", async (mode, header, otherHeader) => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("CASTODIA_CSP_MODE", mode);
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://castodia.test:8443/project");
+
+  const response = await proxy(request("/login"));
+  const policy = response.headers.get(header);
+  expect(policy).toMatch(/'nonce-[A-Za-z0-9+/]{22}=='/);
+  expect(policy).toContain("connect-src 'self' https://castodia.test:8443 wss://castodia.test:8443");
+  expect(policy).not.toContain("'unsafe-eval'");
+  expect(response.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(response.headers.has(otherHeader)).toBe(false);
+  expect((await proxy(request("/login"))).headers.get(header)).not.toBe(policy);
+  expect((await proxy(request("/api/core"))).headers.has(header)).toBe(false);
+});
+
+test("keeps the rendering nonce and session cookies when Supabase refreshes a session", async () => {
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("CASTODIA_CSP_MODE", "report-only");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://castodia.test");
+  mocks.createServerClient.mockImplementationOnce((_url, _key, config) => ({
+    auth: {
+      async getUser() {
+        config.cookies.setAll([{ name: "fixture-session", value: "refreshed", options: { secure: true } }], {});
+        return { data: { user: { id: "fixture" } } };
+      },
+    },
+  }));
+
+  const response = await proxy(request("/login"));
+  const policy = response.headers.get("content-security-policy-report-only");
+  expect(policy).toContain("'strict-dynamic'");
+  expect(response.headers.get("x-middleware-request-content-security-policy")).toBe(policy);
+  expect(response.headers.get("x-middleware-request-cookie")).toContain("fixture-session=refreshed");
+  expect(response.cookies.get("fixture-session")?.secure).toBe(true);
 });
 
 test.each([

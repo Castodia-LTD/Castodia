@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
+import { contentSecurityPolicyMode } from "@/lib/security/content-security-policy";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -16,11 +18,14 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // Next.js can attach a per-request CSP nonce only during request-time rendering.
+  if (contentSecurityPolicyMode()) await connection();
+
   return (
     <html lang="en">
       <body>{children}</body>
