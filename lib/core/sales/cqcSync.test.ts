@@ -1,5 +1,5 @@
 import { describe,expect,it } from "vitest";
-import { advance,parseChanges,mapProvider,mapLocation,isTarget,cqcChangeParams } from "./cqcSync";
+import { advance,parseChanges,mapProvider,mapLocation,unfilteredSyncUpdate,cqcChangeParams } from "./cqcSync";
 const cursor={start:"2026-12-01T00:00:00Z",end:"2026-12-02T00:00:00Z",page:1,offset:0};
 describe("CQC sync",()=>{
  it("uses whole-second UTC timestamps with contiguous boundaries and fixed pagination",()=>{
@@ -21,6 +21,13 @@ describe("CQC sync",()=>{
  it("maps registration dates and business fields without importing named contacts",()=>{
    const p=mapProvider({providerId:"1-1",name:"Synthetic Care",type:"Social Care Org",registrationStatus:"Registered",region:"South West",registrationDate:"2026-12-01",mainPhoneNumber:"01234567890",contacts:[{personGivenName:"Fixture"}]},"1-1");
    const l=mapLocation({locationId:"1-2",providerId:"1-1",name:"Synthetic location",registrationStatus:"Registered",region:"South West",gacServiceTypes:[{name:"Supported living"}],registrationDate:"2026-12-02"},"1-2");
-   expect(p.registeredOn).toBe("2026-12-01");expect(l.location.registeredOn).toBe("2026-12-02");expect(JSON.stringify(p)).not.toContain("Fixture");expect(isTarget(p,l.location)).toBe(true);expect(isTarget({...p,status:"Deregistered"},l.location)).toBe(false);
+   expect(p.registeredOn).toBe("2026-12-01");expect(l.location.registeredOn).toBe("2026-12-02");expect(JSON.stringify(p)).not.toContain("Fixture");expect(unfilteredSyncUpdate(p,l.location)).toEqual({provider:p,location:l.location,allow_new:true});
+ });
+ it("retains all valid provider and location changes regardless of region, type or registration status",()=>{
+   const p=mapProvider({providerId:"1-3",name:"National provider",type:"Healthcare",registrationStatus:"Deregistered",region:"North East"},"1-3");
+   const l=mapLocation({locationId:"1-4",providerId:"1-3",name:"National site",registrationStatus:"Deregistered",region:"London"},"1-4");
+   expect(unfilteredSyncUpdate(p)).toEqual({provider:p,location:null,allow_new:true});
+   expect(unfilteredSyncUpdate(p,l.location)).toEqual({provider:p,location:l.location,allow_new:true});
+   expect(unfilteredSyncUpdate({...p,region:"",status:"",type:""}).allow_new).toBe(true);
  });
 });

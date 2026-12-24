@@ -16,6 +16,8 @@ export async function GET(request:NextRequest){
     if(p.get("q"))q=q.ilike("combined_search","%"+search(p.get("q"))+"%");
     if(p.get("region"))q=q.ilike("combined_regions","%"+search(p.get("region"))+"%");
     if(p.get("type"))q=q.ilike("combined_service_types","%"+search(p.get("type"))+"%");
+    const registrationStatus=p.get("registrationStatus");
+    if(registrationStatus==="Registered"||registrationStatus==="Deregistered")q=q.ilike("cqc_details->>status",registrationStatus);
     if(leadSources.some(s=>s[0]===p.get("source")))q=q.eq("lead_source",p.get("source"));
     if(p.get("id")&&validId(p.get("id")))q=q.eq("provider_id",p.get("id"));
     if(stages.some(s=>s[0]===p.get("stage")))q=q.eq("stage",p.get("stage"));

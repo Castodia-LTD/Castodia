@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { randomUUID } from "node:crypto";
 import { salesAccess,reply } from "@/lib/core/sales/server";
 import { cqcClient } from "@/lib/core/sales/cqcClient";
-import { advance,isTarget,type Cursor,type SyncUpdate } from "@/lib/core/sales/cqcSync";
+import { advance,unfilteredSyncUpdate,type Cursor,type SyncUpdate } from "@/lib/core/sales/cqcSync";
 export const dynamic="force-dynamic";
 export const maxDuration=60;
 export async function GET(request:NextRequest){
@@ -28,8 +28,8 @@ export async function POST(request:NextRequest){
       const updates:SyncUpdate[]=[];const started=Date.now();
       for(const id of changes.ids.slice(cursor.offset,cursor.offset+3)){
         if(updates.length&&Date.now()-started>18000)break;
-        if(kind==="provider"){const provider=await client.provider(id);updates.push({provider,location:null,allow_new:isTarget(provider)});}
-        else{const l=await client.location(id);const provider=await client.provider(l.providerId);updates.push({provider,location:l.location,allow_new:isTarget(provider,l.location,l.type)});}
+        if(kind==="provider"){const provider=await client.provider(id);updates.push(unfilteredSyncUpdate(provider));}
+        else{const l=await client.location(id);const provider=await client.provider(l.providerId);updates.push(unfilteredSyncUpdate(provider,l.location));}
       }
       const next=advance(cursor,changes,updates.length);
       const {data,error}=await a.db.rpc("crm_cqc_finish",{feed:kind,token,updates,next_page:next.page,next_offset:next.offset,complete:next.complete,actor:a.actor});

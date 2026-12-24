@@ -21,4 +21,10 @@ describe("CQC provider directory",()=>{
     expect(safeWebsite("https://user:pass@example.org")).toBe("");
     expect(safeWebsite("example.org")).toBe("https://example.org/");
   });
+  it("retains every valid provider and location regardless of region, service type or status",()=>{
+    const result=importDirectory("Provider ID,Provider Name,Location ID,Region,Service Type,Location Registration Status\n1-10,North Provider,1-20,North East,Hospital,Deregistered\n1-11,South Provider,1-21,South West,Supported living,Registered\n1-12,London Provider,1-22,London,Domiciliary care,Archived");
+    expect(result.providers).toHaveLength(3);
+    expect(result.skipped).toBe(0);
+    expect(result.providers[0].locations[0].registrationStatus).toBe("Deregistered");
+  });
 });

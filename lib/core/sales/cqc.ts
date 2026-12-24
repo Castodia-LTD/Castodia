@@ -76,7 +76,6 @@ export function importDirectory(text:string): { providers:CqcProvider[]; skipped
     const name=pick("Provider Name","Registered Provider Name","Provider");
     if(!validId(pid)||!validId(lid)||!name){skipped++;continue;}
     const status=pick("Location Registration Status","Registration Status");
-    if(/^(inactive|archived|deregistered|deactivated|cancelled)$/i.test(status)){skipped++;continue;}
     const location:CqcLocation={
       id:lid,name:pick("Location Name","Name"),address:[pick("Location Address","Address","Location Address Line 1","Location Address 1","Address Line 1"),pick("Location Address Line 2","Location Address 2","Address Line 2"),pick("Location Town City","Location Town","Town City","Town","City"),pick("Location County","County")].filter(Boolean).join(", "),
       postcode:pick("Location Postcode","Postcode","Postal Code"), region:pick("Location Region","Region"), localAuthority:pick("Location Local Authority","Local Authority","Local Authority Name"),
