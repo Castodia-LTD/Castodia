@@ -197,14 +197,14 @@ function CqcSyncPanel({onDone}:{onDone:()=>void}){
     setBusy(kind);setMsg("");
     try{
       const r=await api("POST","",{kind},endpoint);
-      setMsg(r.status==="caught_up"?"Feed caught up.":r.processed+" changes checked · "+r.created+" new leads · "+r.updated+" refreshed · "+r.skipped+" outside target. "+(r.status==="window_complete"?"Time window completed.":"Continue to process the next batch."));
+      setMsg(r.status==="caught_up"?"Feed caught up.":r.processed+" changes checked · "+r.created+" new leads · "+r.updated+" refreshed · "+r.skipped+" skipped. "+(r.status==="window_complete"?"Time window completed.":"Continue to process the next batch."));
       await check();onDone();
     }catch(e){setMsg(message(e));}finally{setBusy("");}
   }
   return <details className={panel} onToggle={e=>{if(e.currentTarget.open&&!status)void check();}}>
     <summary className="cursor-pointer font-semibold text-teal-800">Synchronise CQC API changes</summary>
     <div className="mt-3 space-y-3">
-      <p className="text-sm text-slate-600">Refresh changed providers and locations in saved batches. New registered social-care providers in the South West are added; existing leads retain their notes, stages and opt-outs. Change timestamps are not registration dates.</p>
+      <p className="text-sm text-slate-600">Refresh changed providers and locations in saved batches. All valid changed CQC providers and locations across England are retained; existing leads retain their notes, stages and opt-outs. Use the search filters to narrow the results. Change timestamps are not registration dates.</p>
       {status&&!status.configured&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A server-side CQC subscription key is required before live syncing.</p>}
       {status?.feeds.map(feed=><div key={feed.kind} className="rounded-lg border p-3 text-sm">
         <b className="capitalize">{feed.kind} changes</b><p>Completed through: {new Date(feed.completed_through).toLocaleString("en-GB")}</p>
@@ -218,8 +218,8 @@ function CqcSyncPanel({onDone}:{onDone:()=>void}){
 }
 function ImportPanel({onDone}:{onDone:()=>void}){
   const [preview,setPreview]=useState<ReturnType<typeof importDirectory>|null>(null);
-  const [region,setRegion]=useState("South West"); const [type,setType]=useState("");const [status,setStatus]=useState("");const [busy,setBusy]=useState(false);
-  const selected=preview?.providers.filter(p=>(!region||p.regions.toLowerCase().includes(region.toLowerCase()))&&(!type||(p.service_types+" "+p.provider_type).toLowerCase().includes(type.toLowerCase())))??[];
+  const [status,setStatus]=useState("");const [busy,setBusy]=useState(false);
+  const selected=preview?.providers??[];
   async function read(file:File|undefined){
     setPreview(null);setStatus("");if(!file)return;
     if(file.size>50*1024*1024){setStatus("Please choose a CQC CSV smaller than 50 MB.");return;}
@@ -242,12 +242,11 @@ function ImportPanel({onDone}:{onDone:()=>void}){
   return <details className={panel}>
     <summary className="cursor-pointer font-semibold text-slate-900">Import CQC care directory</summary>
     <div className="mt-4 space-y-3">
-      <p className="text-sm text-slate-600">Download the official CSV, then select it here. All matching providers are grouped by provider ID with their locations. Only fields actually supplied are populated.</p>
+      <p className="text-sm text-slate-600">Download the official CSV, then select it here. All valid providers are grouped by provider ID with their locations, without region or service filters. Review the count before importing. Only fields actually supplied are populated.</p>
       <a className="text-sm font-semibold text-teal-800 underline" href="https://www.cqc.org.uk/about-us/transparency/using-cqc-data" target="_blank" rel="noreferrer">Download directory from CQC</a>
       <Label name="CQC CSV"><input className={input} type="file" accept=".csv,text/csv" disabled={busy} onChange={e=>void read(e.target.files?.[0])}/></Label>
       {preview&&<>
-        <div className="grid gap-3 sm:grid-cols-2"><Label name="Import region (blank = all)"><input className={input} disabled={busy} value={region} onChange={e=>setRegion(e.target.value)}/></Label><Label name="Import service / provider type"><input className={input} disabled={busy} value={type} onChange={e=>setType(e.target.value)} placeholder="e.g. domiciliary care"/></Label></div>
-        <p className="text-sm text-slate-700">{preview.providers.length.toLocaleString()} providers recognised · {preview.skipped} rows skipped · {selected.length.toLocaleString()} selected.</p>
+        <p className="text-sm text-slate-700">{preview.providers.length.toLocaleString()} providers recognised · {preview.skipped} invalid rows skipped.</p>
         {!preview.dateColumns&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">This file has no recognised registration-date column. Dates will be shown as unknown; do not treat the import date as registration.</p>}
         <details className="text-xs text-slate-600"><summary>Detected source columns</summary>{preview.columns.join(" · ")}</details>
         <button type="button" className={button} disabled={busy||!selected.length} onClick={()=>void upload()}>{busy?"Importing…":"Import "+selected.length.toLocaleString()+" providers"}</button>
@@ -259,7 +258,7 @@ function ImportPanel({onDone}:{onDone:()=>void}){
 export default function CoreSalesPage(){
   const [rows,setRows]=useState<Prospect[]>([]);const [count,setCount]=useState(0);const [page,setPage]=useState(0);
   const [q,setQ]=useState("");const [region,setRegion]=useState("");const [type,setType]=useState("");const [stage,setStage]=useState("");const [from,setFrom]=useState("");const [to,setTo]=useState("");const [dateKind,setDateKind]=useState("provider");const [follow,setFollow]=useState("");
-  const [source,setSource]=useState("");const [filters,setFilters]=useState("");const [selected,setSelected]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(true);const [refresh,setRefresh]=useState(0);
+  const [source,setSource]=useState("");const [registrationStatus,setRegistrationStatus]=useState("");const [filters,setFilters]=useState("");const [selected,setSelected]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(true);const [refresh,setRefresh]=useState(0);
   const reload=useCallback(()=>setRefresh(r=>r+1),[]);
   useEffect(()=>{let current=true;setBusy(true);setError("");
     api("GET","?"+filters+"&page="+page).then(r=>{if(current){setRows(r.rows);setCount(r.count??0);}}).catch(e=>{if(current){setError(message(e));setRows([]);setCount(0);}}).finally(()=>{if(current)setBusy(false);});
@@ -267,24 +266,25 @@ export default function CoreSalesPage(){
   },[filters,page,refresh]);
   const prospect=rows.find(p=>p.provider_id===selected);
   const openLead=(id:string)=>{setSelected(id);setPage(0);setFilters(new URLSearchParams({id}).toString());reload();};
-  return <CastodiaPageShell title="Sales & CRM" description="Discover CQC-registered providers, track outreach and manage follow-ups." maxWidth="wide">
+  return <CastodiaPageShell title="Sales & CRM" description="Discover CQC providers across England, track outreach and manage follow-ups." maxWidth="wide">
     {error&&<div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">{error}</div>}
     <details className={panel}><summary className="cursor-pointer font-semibold text-teal-800">＋ Create lead</summary><LeadForm onDone={openLead} onOpen={openLead}/></details>
     <CqcSyncPanel onDone={reload}/>
     <ImportPanel onDone={reload}/>
-    <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setFilters(new URLSearchParams({q,region,type,stage,from,to,dateKind,follow,source}).toString());}}>
+    <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setFilters(new URLSearchParams({q,region,type,stage,from,to,dateKind,follow,source,registrationStatus}).toString());}}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Label name="Company, town, postcode or specialism"><input className={input} value={q} onChange={e=>setQ(e.target.value)}/></Label>
-      <Label name="Region"><input className={input} value={region} onChange={e=>setRegion(e.target.value)} placeholder="South West"/></Label>
+      <Label name="Region"><input className={input} value={region} onChange={e=>setRegion(e.target.value)} placeholder="Any region"/></Label>
       <Label name="Service type"><input className={input} value={type} onChange={e=>setType(e.target.value)} placeholder="Supported living"/></Label>
       <Label name="Lead source"><select className={input} value={source} onChange={e=>setSource(e.target.value)}><option value="">All sources</option>{leadSources.map(s=><option key={s[0]} value={s[0]}>{s[1]}</option>)}</select></Label>
       <Label name="Sales stage"><select className={input} value={stage} onChange={e=>setStage(e.target.value)}><option value="">All stages</option>{stages.map(s=><option key={s[0]} value={s[0]}>{s[1]}</option>)}</select></Label>
+      <Label name="CQC provider status"><select className={input} value={registrationStatus} onChange={e=>setRegistrationStatus(e.target.value)}><option value="">All statuses</option><option value="Registered">Registered</option><option value="Deregistered">Deregistered</option></select></Label>
       <Label name="Registration date refers to"><select className={input} value={dateKind} onChange={e=>setDateKind(e.target.value)}><option value="provider">Provider registration</option><option value="location">Newest location registration</option></select></Label>
       <Label name="Registered from"><input className={input} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Label>
       <Label name="Registered to"><input className={input} type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></Label>
       <Label name="Follow-ups"><select className={input} value={follow} onChange={e=>setFollow(e.target.value)}><option value="">All</option><option value="1">Scheduled</option><option value="due">Due or overdue</option></select></Label>
       </div>
-      <div className="flex gap-2"><button className={button}>Apply filters</button>{filters.startsWith("id=")&&<button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setFollow("");setSource("");}}>Show all leads</button>}</div>
+      <div className="flex gap-2"><button className={button}>Apply filters</button><button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setDateKind("provider");setFollow("");setSource("");setRegistrationStatus("");}}>Clear filters</button></div>
     </form>
     <div className="flex flex-wrap gap-2">{stages.map(s=><StageBadge key={s[0]} stage={s[0]}/>)}</div>
     <div className="grid gap-4">
@@ -294,7 +294,7 @@ export default function CoreSalesPage(){
           <span className="flex flex-wrap justify-between items-start gap-2"><span className="font-semibold">{p.provider_name}</span><StageBadge stage={p.stage}/></span>
           <span className="mt-1 block text-xs">{p.regions||p.business_region||"Region unknown"} · {leadSources.find(s=>s[0]===p.lead_source)?.[1]??p.lead_source}</span>
           <span className="mt-1 block text-xs">{p.service_types||p.business_service_type||p.provider_type||"Type unknown"}</span>
-          <span className="mt-1 block text-xs">Registered: {p.registered_on??"Unknown"}{p.follow_up_on?" · Follow up "+p.follow_up_on:""}</span>
+          <span className="mt-1 block text-xs">Registration date: {p.registered_on??"Unknown"}{p.cqc_details?.status?" · "+p.cqc_details.status:""}{p.follow_up_on?" · Follow up "+p.follow_up_on:""}</span>
         </button></li>)}</ul>}
         <div className="flex items-center justify-between gap-2"><button className={outline} disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span className="text-xs text-slate-600">Page {page+1}</span><button className={outline} disabled={busy||(page+1)*25>=count} onClick={()=>setPage(p=>p+1)}>Next</button></div>
       </section>

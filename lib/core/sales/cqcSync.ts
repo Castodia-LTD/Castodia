@@ -21,9 +21,9 @@ export function mapLocation(raw:unknown,expected:string):{providerId:string;loca
   if(id!==expected||!name)throw new Error("Unexpected CQC location response.");
   return {providerId:cqcId(o.providerId),type:str(o.type),location:{id,name,address:address(o),postcode:str(o.postalCode),region:str(o.region),localAuthority:str(o.localAuthority),phone:str(o.mainPhoneNumber),website:safeWebsite(str(o.website)),serviceTypes:[names(o.gacServiceTypes),names(o.locationTypes)].filter(Boolean).join(" | "),specialisms:names(o.specialisms),activities:names(o.regulatedActivities),rating:str(obj(obj(o.currentRatings).overall).rating),reportDate:str(obj(o.lastReport).publicationDate),registeredOn:dateOnly(str(o.registrationDate)),registrationStatus:str(o.registrationStatus),beds:String(num(o.numberOfBeds)??""),latitude:num(o.onspdLatitude),longitude:num(o.onspdLongitude),deregisteredOn:dateOnly(str(o.deregistrationDate))}};
 }
-export function isTarget(p:ProviderDetails,l?:CqcLocation,locationType=""):boolean{
-  const region=l?.region||p.region;const care=[p.type,locationType,p.activities,l?.serviceTypes,l?.activities].join(" ");
-  return /^registered$/i.test(p.status)&&(!l||/^registered$/i.test(l.registrationStatus))&&/^south west$/i.test(region)&&/social care|supported living|domiciliary|home\s*care|care home|residential|nursing home|personal care/i.test(care);
+// Import every valid change; sales filters affect query results, never ingestion.
+export function unfilteredSyncUpdate(provider:ProviderDetails,location:CqcLocation|null=null):SyncUpdate{
+  return {provider,location,allow_new:true};
 }
 export const PER_PAGE=10;
 // CQC accepts UTC whole-second timestamps. Flooring both boundaries preserves
