@@ -16,7 +16,8 @@ export async function salesAccess(request: NextRequest) {
   const care=process.env.NEXT_PUBLIC_SUPABASE_URL;
   // Explicitly pinned separate project. Do not accept arbitrary hosts or reuse the care project.
   const ref=process.env.CASTODIA_CRM_PROJECT_REF;
-  if(!url||!key||!care||!ref||!/^[a-z0-9]{20}$/.test(ref)||url.replace(/\/$/,"")!=="https://"+ref+".supabase.co"||new URL(care).hostname===new URL(url).hostname||key===process.env.SUPABASE_SERVICE_ROLE_KEY)
+  const careRefs=(process.env.CASTODIA_CRM_CARE_PROJECT_REFS??"").split(",").map(v=>v.trim()).filter(Boolean);
+  if(!url||!key||!care||!ref||careRefs.length<2||!careRefs.every(v=>/^[a-z0-9]{20}$/.test(v))||careRefs.includes(ref)||!/^[a-z0-9]{20}$/.test(ref)||url.replace(/\/$/,"")!=="https://"+ref+".supabase.co"||new URL(care).hostname===new URL(url).hostname||key===process.env.SUPABASE_SERVICE_ROLE_KEY)
     return {error:reply({error:"Separate CRM database is not configured. No care data has been accessed for sales."},503)};
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   return {db,actor:access.user.id};
