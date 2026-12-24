@@ -27,7 +27,7 @@ export type Prospect = CqcProvider & {
   stage: Stage; follow_up_on: string | null; version: number; history: Activity[];
   imported_at: string;
   cqc_synced_at: string|null; cqc_details: {status?:string;address?:string;postcode?:string;region?:string;phone?:string;website?:string;ownership?:string;activities?:string;reportDate?:string;rating?:string;deregisteredOn?:string|null;locationCount?:number|null};
-  cqc_provider_id: string | null; lead_source: LeadSource; source_url: string; contact_name: string; contact_role: string; business_email: string; business_phone: string; business_website: string; business_address: string; business_postcode: string; business_region: string; business_service_type: string; estimated_annual_value_pence: number; created_at: string;
+  cqc_provider_id: string | null; lead_source: LeadSource; source_url: string; manager_name: string; manager_source_url: string; contact_name: string; contact_role: string; business_email: string; business_phone: string; business_website: string; business_address: string; business_postcode: string; business_region: string; business_service_type: string; estimated_annual_value_pence: number; created_at: string;
 };
 export function dateOnly(value: string): string | null {
   const s = value.trim();

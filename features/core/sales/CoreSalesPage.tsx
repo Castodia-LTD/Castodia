@@ -1,5 +1,5 @@
 "use client";
-import { useCallback,useEffect,useState } from "react";
+import { useCallback,useEffect,useRef,useState } from "react";
 import { CastodiaPageShell } from "@/components/castodia";
 import { supabase } from "@/lib/supabase";
 import { cqcLocationUrl,cqcProviderUrl,importDirectory,safeWebsite,stages,leadSources,type LeadSource,type Prospect,type CqcProvider,type Stage } from "@/lib/core/sales/cqc";
@@ -30,7 +30,7 @@ function StageBadge({stage}:{stage:Stage}){
 function LeadForm({p,onDone,onOpen}:{p?:Prospect;onDone:(id:string)=>void;onOpen:(id:string)=>void}){
   const [form,setForm]=useState({
     provider_name:p?.provider_name??"", lead_source:p?.lead_source??"manual" as LeadSource, source_url:p?.source_url??"",
-    contact_name:p?.contact_name??"",contact_role:p?.contact_role??"",business_email:p?.business_email??"",business_phone:p?.business_phone??"",
+    manager_name:p?.manager_name??"",manager_source_url:p?.manager_source_url??"",contact_name:p?.contact_name??"",contact_role:p?.contact_role??"",business_email:p?.business_email??"",business_phone:p?.business_phone??"",
     business_website:p?.business_website??"",business_address:p?.business_address??"",business_postcode:p?.business_postcode??"",
     business_region:p?.business_region??"",business_service_type:p?.business_service_type??"",
     annual:String((p?.estimated_annual_value_pence??300000)/100),cqc_provider_id:p?.cqc_provider_id??"",
@@ -46,13 +46,15 @@ function LeadForm({p,onDone,onOpen}:{p?:Prospect;onDone:(id:string)=>void;onOpen
       const lead={...form,estimated_annual_value_pence:Math.round(Number(form.annual)*100)};
       const res=p?await api("PATCH","",{operation:"update_lead",provider_id:p.provider_id,version:p.version,lead}):await api("POST","",{operation:"create_lead",lead,allow_name_duplicate:override});
       onDone(p?.provider_id??res.provider_id);
-      if(!p){setForm(s=>({...s,provider_name:"",source_url:"",contact_name:"",contact_role:"",business_email:"",business_phone:"",business_website:"",business_address:"",business_postcode:"",business_region:"",business_service_type:"",cqc_provider_id:"",annual:"3000",lead_source:"manual",stage:"new",follow_up_on:"",note:""}));setDuplicate(undefined);setOverride(false);}
+      if(!p){setForm(s=>({...s,provider_name:"",source_url:"",manager_name:"",manager_source_url:"",contact_name:"",contact_role:"",business_email:"",business_phone:"",business_website:"",business_address:"",business_postcode:"",business_region:"",business_service_type:"",cqc_provider_id:"",annual:"3000",lead_source:"manual",stage:"new",follow_up_on:"",note:""}));setDuplicate(undefined);setOverride(false);}
     }catch(e){setError(message(e));if(e instanceof SalesRequestError)setDuplicate(e.duplicate);}finally{setBusy(false);}
   }
   return <form onSubmit={save} className="mt-3 space-y-3">
     <div className="grid gap-3 sm:grid-cols-2">
       {field("provider_name","Company name",250)}
       <Label name="Lead source"><select className={input} value={form.lead_source} onChange={e=>change("lead_source",e.target.value)}>{leadSources.filter(s=>p||s[0]!=="cqc").map(s=><option key={s[0]} value={s[0]}>{s[1]}</option>)}</select></Label>
+      {field("manager_name","Registered / service manager",200)}
+      {field("manager_source_url","Manager source URL (if known)",1000)}
       {field("contact_name","Business contact name",200)}
       {field("contact_role","Job title",200)}
       {field("business_email","Business email",254,"email")}
@@ -89,6 +91,39 @@ function LinkCqc({p,onSaved}:{p:Prospect;onSaved:()=>void}){
     <button className={button} disabled={busy||(needsConfirmation&&!confirm)}>{busy?"Linking…":"Link CQC record"}</button>
   </form></details>;
 }
+function CompanyDrawer({onDismiss,children}:{onDismiss:()=>void;children:React.ReactNode}){
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const dialog=ref.current;
+    if(dialog&&!dialog.open)dialog.showModal();
+    return()=>{if(dialog?.open)dialog.close();};
+  },[]);
+  return <dialog ref={ref} aria-labelledby="crm-company-title" onCancel={e=>{e.preventDefault();onDismiss();}} className="fixed inset-y-0 left-auto right-0 m-0 h-dvh max-h-none w-full max-w-full overflow-y-auto overscroll-contain border-0 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 sm:max-w-[760px]">
+    <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
+      <span className="text-sm font-semibold text-slate-600">Company details</span>
+      <button type="button" autoFocus className={outline} onClick={onDismiss} aria-label="Close company details">Close ×</button>
+    </div>
+    <div className="p-3 sm:p-5">{children}</div>
+  </dialog>;
+}
+function CompanyContact({p}:{p:Prospect}){
+  const location=p.locations.length===1?p.locations[0]:undefined;
+  const address=p.business_address?[p.business_address,p.business_postcode].filter(Boolean).join(", "):p.cqc_details?.address?[p.cqc_details.address,p.cqc_details.postcode].filter(Boolean).join(", "):location?.address?[location.address,location.postcode].filter(Boolean).join(", "):"";
+  const addressSource=p.business_address?"Business address":p.cqc_details?.address?"CQC provider address":location?.address?"CQC service location address":"Address";
+  const phone=p.business_phone||p.cqc_details?.phone||location?.phone||"";
+  const phoneSource=p.business_phone?"Business telephone":p.cqc_details?.phone?"CQC provider telephone":location?.phone?"CQC service location telephone":"Telephone";
+  const website=safeWebsite(p.business_website)||safeWebsite(p.cqc_details?.website??"")||safeWebsite(location?.website??"");
+  const manager=p.manager_name||"";
+  const entries=[["Manager",manager||"Not recorded"],[addressSource,address||"Not recorded"],[phoneSource,phone||"Not recorded"],["Business email",p.business_email||"Not recorded"],["Business contact",[p.contact_name,p.contact_role].filter(Boolean).join(" · ")||"Not recorded"],["Website",website||"Not recorded"]];
+  return <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+    <h3 className="mb-3 font-semibold text-slate-900">Contact information</h3>
+    <dl className="grid gap-4 text-sm sm:grid-cols-2">
+      {entries.map(([label,value])=><div key={label} className="min-w-0"><dt className="text-xs font-medium text-slate-600">{label}</dt><dd className="mt-1 break-words font-medium text-slate-900">{label==="Website"&&website?<a href={website} target="_blank" rel="noreferrer" className="text-teal-800 underline">{website}</a>:value}</dd>{label==="Manager"&&manager&&safeWebsite(p.manager_source_url??"")&&<a href={safeWebsite(p.manager_source_url)} target="_blank" rel="noreferrer" className="text-xs text-teal-800 underline">Manager source</a>}</div>)}
+    </dl>
+    {!p.business_address&&!p.cqc_details?.address&&p.locations.length>1&&<p className="mt-3 text-xs text-slate-600">Multiple service locations: see their individual addresses and telephone numbers below.</p>}
+    {!p.business_email&&<p className="mt-2 text-xs text-slate-600">No business email recorded. Add a verified public business email using Edit company and contact details.</p>}
+  </section>;
+}
 function Detail({p,onSaved,onOpen}:{p:Prospect;onSaved:()=>void;onOpen:(id:string)=>void}){
   const [stage,setStage]=useState(p.stage);
   const [follow,setFollow]=useState(p.follow_up_on??"");
@@ -104,16 +139,15 @@ function Detail({p,onSaved,onOpen}:{p:Prospect;onSaved:()=>void;onOpen:(id:strin
   }
   return <div className={panel+" space-y-4"}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-bold text-slate-900">{p.provider_name}</h2><StageBadge stage={p.stage}/>
+      <h2 id="crm-company-title" className="text-xl font-bold text-slate-900">{p.provider_name}</h2><StageBadge stage={p.stage}/>
     </div>
     <p className="text-sm text-slate-600">{leadSources.find(s=>s[0]===p.lead_source)?.[1]??p.lead_source} · {p.provider_type||p.business_service_type||"Type not supplied"} · {p.locations.length} imported location(s)</p>
-    {p.cqc_provider_id?<a href={cqcProviderUrl(p.cqc_provider_id)} target="_blank" rel="noreferrer" className="font-semibold text-teal-800 underline">Open CQC provider {p.cqc_provider_id}</a>:<LinkCqc p={p} onSaved={onSaved}/>}
-    <div className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
-      {[["Business contact",p.contact_name],["Job title",p.contact_role],["Email",p.business_email],["Phone",p.business_phone],["Business address",p.business_address],["Postcode",p.business_postcode],["Region / country",p.business_region]].filter(x=>x[1]).map(([label,val])=><p key={label}><b>{label}:</b> {val}</p>)}
+    <CompanyContact p={p}/>
+    <div className="flex flex-wrap gap-3 text-sm text-slate-700">
       <p><b>Estimated annual value:</b> {new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p.estimated_annual_value_pence/100)}</p>
-      {safeWebsite(p.business_website)&&<a href={safeWebsite(p.business_website)} target="_blank" rel="noreferrer" className="text-teal-800 underline">Business website</a>}
       {safeWebsite(p.source_url)&&<a href={safeWebsite(p.source_url)} target="_blank" rel="noreferrer" className="text-teal-800 underline">Lead source reference</a>}
     </div>
+    {p.cqc_provider_id?<a href={cqcProviderUrl(p.cqc_provider_id)} target="_blank" rel="noreferrer" className="font-semibold text-teal-800 underline">Open CQC provider {p.cqc_provider_id}</a>:<LinkCqc p={p} onSaved={onSaved}/>}
     <details className="rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer font-semibold">Edit company and contact details</summary><LeadForm p={p} onDone={onSaved} onOpen={onOpen}/></details>
     <div className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
       <p>Provider registration: <b>{p.registered_on??"Not supplied"}</b></p>
@@ -253,7 +287,7 @@ export default function CoreSalesPage(){
       <div className="flex gap-2"><button className={button}>Apply filters</button>{filters.startsWith("id=")&&<button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setFollow("");setSource("");}}>Show all leads</button>}</div>
     </form>
     <div className="flex flex-wrap gap-2">{stages.map(s=><StageBadge key={s[0]} stage={s[0]}/>)}</div>
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid gap-4">
       <section className={panel+" space-y-3"}>
         <div className="flex justify-between items-center"><h2 className="font-semibold text-slate-900">Leads · {count.toLocaleString()}</h2><button className={outline} onClick={reload}>Refresh</button></div>
         {busy?<p role="status" className="text-slate-600">Loading…</p>:rows.length===0?<p className="text-sm text-slate-600">No matching leads. Create a lead, import the directory or adjust your filters.</p>:<ul className="space-y-2">{rows.map(p=><li key={p.provider_id}><button type="button" onClick={()=>setSelected(p.provider_id)} className={"w-full rounded-lg border p-3 text-left hover:ring-2 hover:ring-teal-600 "+(stages.find(s=>s[0]===p.stage)?.[2]??"border-slate-200")+(selected===p.provider_id?" ring-2 ring-teal-700":"")}>
@@ -264,7 +298,7 @@ export default function CoreSalesPage(){
         </button></li>)}</ul>}
         <div className="flex items-center justify-between gap-2"><button className={outline} disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span className="text-xs text-slate-600">Page {page+1}</span><button className={outline} disabled={busy||(page+1)*25>=count} onClick={()=>setPage(p=>p+1)}>Next</button></div>
       </section>
-      {prospect?<Detail key={prospect.provider_id+":"+prospect.version} p={prospect} onSaved={reload} onOpen={openLead}/>:<div className={panel+" text-sm text-slate-600"}>Select a provider to review their locations and log a sales activity.</div>}
+      {prospect&&<CompanyDrawer onDismiss={()=>setSelected("")}><Detail key={prospect.provider_id+":"+prospect.version} p={prospect} onSaved={reload} onOpen={openLead}/></CompanyDrawer>}
     </div>
     <p className="text-xs text-slate-500">Source: Care Quality Commission, under the Open Government Licence. Data may be delayed, incomplete or stale. CQC does not supply email addresses in its directory. Verify details before contact; no automatic email or calls are sent.</p>
   </CastodiaPageShell>;

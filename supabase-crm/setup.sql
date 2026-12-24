@@ -12,6 +12,8 @@ create table crm.crm_providers (
   merged_into text references crm.crm_providers(provider_id),
   lead_source text not null default 'cqc' check(lead_source in ('cqc','manual','research','linkedin','conference','referral','inbound','existing_relationship','other')),
   source_url text not null default '',
+  manager_name text not null default '',
+  manager_source_url text not null default '',
   contact_name text not null default '',
   contact_role text not null default '',
   business_email text not null default '',
@@ -98,8 +100,8 @@ begin
       and (regexp_replace(lower(provider_name),'[^a-z0-9]','','g')=regexp_replace(lower(lead->>'provider_name'),'[^a-z0-9]','','g') or (business_email<>'' and lower(business_email)=lower(lead->>'business_email'))) limit 1;
     if found then return jsonb_build_object('status','name_duplicate','provider_id',match_id,'name',match_name); end if;
   end if;
-  insert into crm.crm_providers(provider_id,cqc_provider_id,provider_name,lead_source,source_url,contact_name,contact_role,business_email,business_phone,business_website,business_address,business_postcode,business_region,business_service_type,estimated_annual_value_pence,stage,follow_up_on,history,created_by,updated_by,imported_by)
-  values(pid,lead->>'cqc_provider_id',lead->>'provider_name',lead->>'lead_source',lead->>'source_url',lead->>'contact_name',lead->>'contact_role',lead->>'business_email',lead->>'business_phone',lead->>'business_website',lead->>'business_address',lead->>'business_postcode',lead->>'business_region',lead->>'business_service_type',(lead->>'estimated_annual_value_pence')::integer,lead->>'stage',(lead->>'follow_up_on')::date,
+  insert into crm.crm_providers(provider_id,cqc_provider_id,provider_name,lead_source,source_url,manager_name,manager_source_url,contact_name,contact_role,business_email,business_phone,business_website,business_address,business_postcode,business_region,business_service_type,estimated_annual_value_pence,stage,follow_up_on,history,created_by,updated_by,imported_by)
+  values(pid,lead->>'cqc_provider_id',lead->>'provider_name',lead->>'lead_source',lead->>'source_url',coalesce(lead->>'manager_name',''),coalesce(lead->>'manager_source_url',''),lead->>'contact_name',lead->>'contact_role',lead->>'business_email',lead->>'business_phone',lead->>'business_website',lead->>'business_address',lead->>'business_postcode',lead->>'business_region',lead->>'business_service_type',(lead->>'estimated_annual_value_pence')::integer,lead->>'stage',(lead->>'follow_up_on')::date,
     jsonb_build_array(jsonb_build_object('at',now(),'actor',actor,'stage',lead->>'stage','note',lead->>'note','follow_up_on',lead->>'follow_up_on','channel','lead created')),actor,actor,actor);
   return jsonb_build_object('status','created','provider_id',pid);
 end;
@@ -111,7 +113,7 @@ create function crm.crm_update_lead(pid text, expected_version integer, lead jso
 returns boolean language plpgsql security invoker set search_path='' as $$
 begin
   update crm.crm_providers set
-    provider_name=lead->>'provider_name',lead_source=lead->>'lead_source',source_url=lead->>'source_url',contact_name=lead->>'contact_name',contact_role=lead->>'contact_role',business_email=lead->>'business_email',business_phone=lead->>'business_phone',business_website=lead->>'business_website',business_address=lead->>'business_address',business_postcode=lead->>'business_postcode',business_region=lead->>'business_region',business_service_type=lead->>'business_service_type',estimated_annual_value_pence=(lead->>'estimated_annual_value_pence')::integer,
+    provider_name=lead->>'provider_name',lead_source=lead->>'lead_source',source_url=lead->>'source_url',manager_name=coalesce(lead->>'manager_name',''),manager_source_url=coalesce(lead->>'manager_source_url',''),contact_name=lead->>'contact_name',contact_role=lead->>'contact_role',business_email=lead->>'business_email',business_phone=lead->>'business_phone',business_website=lead->>'business_website',business_address=lead->>'business_address',business_postcode=lead->>'business_postcode',business_region=lead->>'business_region',business_service_type=lead->>'business_service_type',estimated_annual_value_pence=(lead->>'estimated_annual_value_pence')::integer,
     version=version+1,updated_at=now(),updated_by=actor
   where provider_id=pid and version=expected_version and merged_into is null;
   return found;
