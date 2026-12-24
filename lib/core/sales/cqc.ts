@@ -26,6 +26,7 @@ export type Activity = { at: string; actor: string; stage: Stage; note: string; 
 export type Prospect = CqcProvider & {
   stage: Stage; follow_up_on: string | null; version: number; history: Activity[];
   imported_at: string;
+  cqc_provider_id: string | null; lead_source: LeadSource; source_url: string; contact_name: string; contact_role: string; business_email: string; business_phone: string; business_website: string; business_address: string; business_postcode: string; business_region: string; business_service_type: string; estimated_annual_value_pence: number; created_at: string;
 };
 export function dateOnly(value: string): string | null {
   const s = value.trim();
@@ -100,3 +101,6 @@ export function importDirectory(text:string): { providers:CqcProvider[]; skipped
 }
 export const cqcProviderUrl=(id:string)=>"https://www.cqc.org.uk/provider/"+encodeURIComponent(id);
 export const cqcLocationUrl=(id:string)=>"https://www.cqc.org.uk/location/"+encodeURIComponent(id);
+
+export const leadSources = [["cqc","CQC directory"],["manual","Manual"],["research","Research"],["linkedin","LinkedIn"],["conference","Conference / event"],["referral","Referral"],["inbound","Website enquiry"],["existing_relationship","Existing relationship"],["other","Other"]] as const;
+export type LeadSource = typeof leadSources[number][0];

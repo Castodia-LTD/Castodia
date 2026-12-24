@@ -2,7 +2,7 @@
 import { useCallback,useEffect,useState } from "react";
 import { CastodiaPageShell } from "@/components/castodia";
 import { supabase } from "@/lib/supabase";
-import { cqcLocationUrl,cqcProviderUrl,importDirectory,safeWebsite,stages,type Prospect,type CqcProvider,type Stage } from "@/lib/core/sales/cqc";
+import { cqcLocationUrl,cqcProviderUrl,importDirectory,safeWebsite,stages,leadSources,type LeadSource,type Prospect,type CqcProvider,type Stage } from "@/lib/core/sales/cqc";
 
 const input="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:ring-teal-600";
 const button="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50";
@@ -13,8 +13,11 @@ async function api(method:string,query="",body?:unknown){
   if(!data.session)throw new Error("Sign in again to access Sales.");
   const res=await fetch("/api/core/sales"+query,{method,cache:"no-store",headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
   const json=await res.json();
-  if(!res.ok)throw new Error(json.error??"CRM request failed.");
+  if(!res.ok)throw new SalesRequestError(json.error??"CRM request failed.",json.duplicate);
   return json;
+}
+class SalesRequestError extends Error {
+  constructor(message:string,public duplicate?:{status:string;provider_id?:string;name?:string}){super(message);}
 }
 const message=(e:unknown)=>e instanceof Error?e.message:"Request failed.";
 function Label({name,children}:{name:string;children:React.ReactNode}){
@@ -24,7 +27,69 @@ function StageBadge({stage}:{stage:Stage}){
   const s=stages.find(s=>s[0]===stage)??stages[0];
   return <span className={"inline-block rounded-full border px-2.5 py-1 text-xs font-semibold "+s[2]}>{s[1]}</span>;
 }
-function Detail({p,onSaved}:{p:Prospect;onSaved:()=>void}){
+function LeadForm({p,onDone,onOpen}:{p?:Prospect;onDone:(id:string)=>void;onOpen:(id:string)=>void}){
+  const [form,setForm]=useState({
+    provider_name:p?.provider_name??"", lead_source:p?.lead_source??"manual" as LeadSource, source_url:p?.source_url??"",
+    contact_name:p?.contact_name??"",contact_role:p?.contact_role??"",business_email:p?.business_email??"",business_phone:p?.business_phone??"",
+    business_website:p?.business_website??"",business_address:p?.business_address??"",business_postcode:p?.business_postcode??"",
+    business_region:p?.business_region??"",business_service_type:p?.business_service_type??"",
+    annual:String((p?.estimated_annual_value_pence??300000)/100),cqc_provider_id:p?.cqc_provider_id??"",
+    stage:p?.stage??"new" as Stage,follow_up_on:p?.follow_up_on??"",note:""
+  });
+  const [busy,setBusy]=useState(false);const [error,setError]=useState("");const [duplicate,setDuplicate]=useState<SalesRequestError["duplicate"]>();
+  const [override,setOverride]=useState(false);
+  const change=(k:keyof typeof form,v:string)=>{setForm(s=>({...s,[k]:v}));if(k==="provider_name"||k==="cqc_provider_id"){setDuplicate(undefined);setOverride(false);}};
+  const field=(k:keyof typeof form,label:string,max=250,type="text")=><Label name={label}><input className={input} type={type} maxLength={max} value={form[k]} required={k==="provider_name"} onChange={e=>change(k,e.target.value)}/></Label>;
+  async function save(e:React.FormEvent){
+    e.preventDefault();setBusy(true);setError("");
+    try{
+      const lead={...form,estimated_annual_value_pence:Math.round(Number(form.annual)*100)};
+      const res=p?await api("PATCH","",{operation:"update_lead",provider_id:p.provider_id,version:p.version,lead}):await api("POST","",{operation:"create_lead",lead,allow_name_duplicate:override});
+      onDone(p?.provider_id??res.provider_id);
+      if(!p){setForm(s=>({...s,provider_name:"",source_url:"",contact_name:"",contact_role:"",business_email:"",business_phone:"",business_website:"",business_address:"",business_postcode:"",business_region:"",business_service_type:"",cqc_provider_id:"",annual:"3000",lead_source:"manual",stage:"new",follow_up_on:"",note:""}));setDuplicate(undefined);setOverride(false);}
+    }catch(e){setError(message(e));if(e instanceof SalesRequestError)setDuplicate(e.duplicate);}finally{setBusy(false);}
+  }
+  return <form onSubmit={save} className="mt-3 space-y-3">
+    <div className="grid gap-3 sm:grid-cols-2">
+      {field("provider_name","Company name",250)}
+      <Label name="Lead source"><select className={input} value={form.lead_source} onChange={e=>change("lead_source",e.target.value)}>{leadSources.filter(s=>p||s[0]!=="cqc").map(s=><option key={s[0]} value={s[0]}>{s[1]}</option>)}</select></Label>
+      {field("contact_name","Business contact name",200)}
+      {field("contact_role","Job title",200)}
+      {field("business_email","Business email",254,"email")}
+      {field("business_phone","Business telephone",100,"tel")}
+      {field("business_website","Company website",1000)}
+      {field("source_url","Research or referral source URL",1000)}
+      {field("business_address","Business address",500)}
+      {field("business_postcode","Postcode",30)}
+      {field("business_region","Region / country",200)}
+      {field("business_service_type","Care type / sector",250)}
+      <Label name="Estimated annual contract value (£)"><input className={input} type="number" min="0" max="1000000" step="0.01" required value={form.annual} onChange={e=>change("annual",e.target.value)}/></Label>
+      {!p&&field("cqc_provider_id","CQC provider ID (if known)",80)}
+      {!p&&<><Label name="Sales stage"><select className={input} value={form.stage} onChange={e=>{change("stage",e.target.value);if(["won","lost","do_not_contact"].includes(e.target.value))change("follow_up_on","");}}>{stages.map(s=><option key={s[0]} value={s[0]}>{s[1]}</option>)}</select></Label><Label name="Follow-up date"><input className={input} type="date" value={form.follow_up_on} disabled={["won","lost","do_not_contact"].includes(form.stage)} required={form.stage==="follow_up"} onChange={e=>change("follow_up_on",e.target.value)}/></Label></>}
+    </div>
+    {!p&&<Label name="Initial notes"><textarea className={input} rows={3} maxLength={4000} value={form.note} onChange={e=>change("note",e.target.value)} placeholder="Why this company may be a fit, and the next action."/></Label>}
+    <p className="text-xs text-slate-600">Store relevant company and professional contact information only. Never include care records or private personal information.</p>
+    {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}
+    {duplicate?.provider_id&&<button type="button" className={outline} onClick={()=>onOpen(duplicate.provider_id!)}>Open matching lead</button>}
+    {duplicate?.status==="name_duplicate"&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={override} onChange={e=>setOverride(e.target.checked)}/>I confirm this is a different company with a similar name or shared business contact.</label>}
+    <button className={button} disabled={busy||duplicate?.status==="cqc_duplicate"||(duplicate?.status==="name_duplicate"&&!override)}>{busy?"Saving…":p?"Save company details":"Create lead"}</button>
+  </form>;
+}
+function LinkCqc({p,onSaved}:{p:Prospect;onSaved:()=>void}){
+  const [id,setId]=useState("");const [error,setError]=useState("");const [confirm,setConfirm]=useState(false);const [needsConfirmation,setNeedsConfirmation]=useState(false);const [busy,setBusy]=useState(false);
+  async function link(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");
+    try{await api("PATCH","",{operation:"link_cqc",provider_id:p.provider_id,version:p.version,cqc_provider_id:id,confirm_merge:confirm});onSaved();}
+    catch(e){setError(message(e));setNeedsConfirmation(e instanceof SalesRequestError&&e.duplicate?.status==="confirmation_required");}finally{setBusy(false);}
+  }
+  return <details className="rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer font-semibold">Link a CQC provider</summary><form onSubmit={link} className="mt-3 space-y-3">
+    <Label name="Verified CQC provider ID"><input className={input} value={id} required maxLength={80} onChange={e=>{setId(e.target.value);setConfirm(false);setNeedsConfirmation(false);setError("");}}/></Label>
+    <p className="text-xs text-slate-600">Verify the CQC profile before linking. The next CQC directory import will populate official details. Contact history will be retained.</p>
+    {error&&<p role="alert" className="text-sm text-red-800">{error}</p>}
+    {needsConfirmation&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>I confirm both records represent the same company.</label>}
+    <button className={button} disabled={busy||(needsConfirmation&&!confirm)}>{busy?"Linking…":"Link CQC record"}</button>
+  </form></details>;
+}
+function Detail({p,onSaved,onOpen}:{p:Prospect;onSaved:()=>void;onOpen:(id:string)=>void}){
   const [stage,setStage]=useState(p.stage);
   const [follow,setFollow]=useState(p.follow_up_on??"");
   const [channel,setChannel]=useState("call");
@@ -41,12 +106,19 @@ function Detail({p,onSaved}:{p:Prospect;onSaved:()=>void}){
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-xl font-bold text-slate-900">{p.provider_name}</h2><StageBadge stage={p.stage}/>
     </div>
-    <p className="text-sm text-slate-600">Provider ID {p.provider_id} · {p.provider_type||"Type not supplied"} · {p.locations.length} imported location(s)</p>
-    <a href={cqcProviderUrl(p.provider_id)} target="_blank" rel="noreferrer" className="font-semibold text-teal-800 underline">Open provider on CQC</a>
+    <p className="text-sm text-slate-600">{leadSources.find(s=>s[0]===p.lead_source)?.[1]??p.lead_source} · {p.provider_type||p.business_service_type||"Type not supplied"} · {p.locations.length} imported location(s)</p>
+    {p.cqc_provider_id?<a href={cqcProviderUrl(p.cqc_provider_id)} target="_blank" rel="noreferrer" className="font-semibold text-teal-800 underline">Open CQC provider {p.cqc_provider_id}</a>:<LinkCqc p={p} onSaved={onSaved}/>}
+    <div className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
+      {[["Business contact",p.contact_name],["Job title",p.contact_role],["Email",p.business_email],["Phone",p.business_phone],["Business address",p.business_address],["Postcode",p.business_postcode],["Region / country",p.business_region]].filter(x=>x[1]).map(([label,val])=><p key={label}><b>{label}:</b> {val}</p>)}
+      <p><b>Estimated annual value:</b> {new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p.estimated_annual_value_pence/100)}</p>
+      {safeWebsite(p.business_website)&&<a href={safeWebsite(p.business_website)} target="_blank" rel="noreferrer" className="text-teal-800 underline">Business website</a>}
+      {safeWebsite(p.source_url)&&<a href={safeWebsite(p.source_url)} target="_blank" rel="noreferrer" className="text-teal-800 underline">Lead source reference</a>}
+    </div>
+    <details className="rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer font-semibold">Edit company and contact details</summary><LeadForm p={p} onDone={onSaved} onOpen={onOpen}/></details>
     <div className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
       <p>Provider registration: <b>{p.registered_on??"Not supplied"}</b></p>
       <p>Newest location registration: <b>{p.latest_location_registration??"Not supplied"}</b></p>
-      <p>Last imported: {new Date(p.imported_at).toLocaleDateString("en-GB")}</p>
+      <p>{p.locations.length?"Last CQC import: "+new Date(p.imported_at).toLocaleDateString("en-GB"):"Lead created: "+new Date(p.created_at).toLocaleDateString("en-GB")}</p>
       <p>Next follow-up: {p.follow_up_on??"None"}</p>
     </div>
     <form onSubmit={save} className="space-y-3 rounded-lg bg-slate-50 p-3">
@@ -117,42 +189,45 @@ function ImportPanel({onDone}:{onDone:()=>void}){
 export default function CoreSalesPage(){
   const [rows,setRows]=useState<Prospect[]>([]);const [count,setCount]=useState(0);const [page,setPage]=useState(0);
   const [q,setQ]=useState("");const [region,setRegion]=useState("");const [type,setType]=useState("");const [stage,setStage]=useState("");const [from,setFrom]=useState("");const [to,setTo]=useState("");const [dateKind,setDateKind]=useState("provider");const [follow,setFollow]=useState("");
-  const [filters,setFilters]=useState("");const [selected,setSelected]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(true);const [refresh,setRefresh]=useState(0);
+  const [source,setSource]=useState("");const [filters,setFilters]=useState("");const [selected,setSelected]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(true);const [refresh,setRefresh]=useState(0);
   const reload=useCallback(()=>setRefresh(r=>r+1),[]);
   useEffect(()=>{let current=true;setBusy(true);setError("");
     api("GET","?"+filters+"&page="+page).then(r=>{if(current){setRows(r.rows);setCount(r.count??0);}}).catch(e=>{if(current){setError(message(e));setRows([]);setCount(0);}}).finally(()=>{if(current)setBusy(false);});
     return()=>{current=false;};
   },[filters,page,refresh]);
   const prospect=rows.find(p=>p.provider_id===selected);
+  const openLead=(id:string)=>{setSelected(id);setPage(0);setFilters(new URLSearchParams({id}).toString());reload();};
   return <CastodiaPageShell title="Sales & CRM" description="Discover CQC-registered providers, track outreach and manage follow-ups." maxWidth="wide">
     {error&&<div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">{error}</div>}
+    <details className={panel}><summary className="cursor-pointer font-semibold text-teal-800">＋ Create lead</summary><LeadForm onDone={openLead} onOpen={openLead}/></details>
     <ImportPanel onDone={reload}/>
-    <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setFilters(new URLSearchParams({q,region,type,stage,from,to,dateKind,follow}).toString());}}>
+    <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setFilters(new URLSearchParams({q,region,type,stage,from,to,dateKind,follow,source}).toString());}}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Label name="Company, town, postcode or specialism"><input className={input} value={q} onChange={e=>setQ(e.target.value)}/></Label>
       <Label name="Region"><input className={input} value={region} onChange={e=>setRegion(e.target.value)} placeholder="South West"/></Label>
       <Label name="Service type"><input className={input} value={type} onChange={e=>setType(e.target.value)} placeholder="Supported living"/></Label>
+      <Label name="Lead source"><select className={input} value={source} onChange={e=>setSource(e.target.value)}><option value="">All sources</option>{leadSources.map(s=><option key={s[0]} value={s[0]}>{s[1]}</option>)}</select></Label>
       <Label name="Sales stage"><select className={input} value={stage} onChange={e=>setStage(e.target.value)}><option value="">All stages</option>{stages.map(s=><option key={s[0]} value={s[0]}>{s[1]}</option>)}</select></Label>
       <Label name="Registration date refers to"><select className={input} value={dateKind} onChange={e=>setDateKind(e.target.value)}><option value="provider">Provider registration</option><option value="location">Newest location registration</option></select></Label>
       <Label name="Registered from"><input className={input} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Label>
       <Label name="Registered to"><input className={input} type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></Label>
       <Label name="Follow-ups"><select className={input} value={follow} onChange={e=>setFollow(e.target.value)}><option value="">All</option><option value="1">Scheduled</option><option value="due">Due or overdue</option></select></Label>
       </div>
-      <button className={button}>Apply filters</button>
+      <div className="flex gap-2"><button className={button}>Apply filters</button>{filters.startsWith("id=")&&<button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setFollow("");setSource("");}}>Show all leads</button>}</div>
     </form>
     <div className="flex flex-wrap gap-2">{stages.map(s=><StageBadge key={s[0]} stage={s[0]}/>)}</div>
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section className={panel+" space-y-3"}>
-        <div className="flex justify-between items-center"><h2 className="font-semibold text-slate-900">Providers · {count.toLocaleString()}</h2><button className={outline} onClick={reload}>Refresh</button></div>
-        {busy?<p role="status" className="text-slate-600">Loading…</p>:rows.length===0?<p className="text-sm text-slate-600">No matching records. Import the directory or adjust your filters.</p>:<ul className="space-y-2">{rows.map(p=><li key={p.provider_id}><button type="button" onClick={()=>setSelected(p.provider_id)} className={"w-full rounded-lg border p-3 text-left hover:ring-2 hover:ring-teal-600 "+(stages.find(s=>s[0]===p.stage)?.[2]??"border-slate-200")+(selected===p.provider_id?" ring-2 ring-teal-700":"")}>
+        <div className="flex justify-between items-center"><h2 className="font-semibold text-slate-900">Leads · {count.toLocaleString()}</h2><button className={outline} onClick={reload}>Refresh</button></div>
+        {busy?<p role="status" className="text-slate-600">Loading…</p>:rows.length===0?<p className="text-sm text-slate-600">No matching leads. Create a lead, import the directory or adjust your filters.</p>:<ul className="space-y-2">{rows.map(p=><li key={p.provider_id}><button type="button" onClick={()=>setSelected(p.provider_id)} className={"w-full rounded-lg border p-3 text-left hover:ring-2 hover:ring-teal-600 "+(stages.find(s=>s[0]===p.stage)?.[2]??"border-slate-200")+(selected===p.provider_id?" ring-2 ring-teal-700":"")}>
           <span className="flex flex-wrap justify-between items-start gap-2"><span className="font-semibold">{p.provider_name}</span><StageBadge stage={p.stage}/></span>
-          <span className="mt-1 block text-xs">{p.regions||"Region unknown"} · {p.locations.length} location(s)</span>
-          <span className="mt-1 block text-xs">{p.service_types||p.provider_type||"Type unknown"}</span>
+          <span className="mt-1 block text-xs">{p.regions||p.business_region||"Region unknown"} · {leadSources.find(s=>s[0]===p.lead_source)?.[1]??p.lead_source}</span>
+          <span className="mt-1 block text-xs">{p.service_types||p.business_service_type||p.provider_type||"Type unknown"}</span>
           <span className="mt-1 block text-xs">Registered: {p.registered_on??"Unknown"}{p.follow_up_on?" · Follow up "+p.follow_up_on:""}</span>
         </button></li>)}</ul>}
         <div className="flex items-center justify-between gap-2"><button className={outline} disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span className="text-xs text-slate-600">Page {page+1}</span><button className={outline} disabled={busy||(page+1)*25>=count} onClick={()=>setPage(p=>p+1)}>Next</button></div>
       </section>
-      {prospect?<Detail key={prospect.provider_id+":"+prospect.version} p={prospect} onSaved={reload}/>:<div className={panel+" text-sm text-slate-600"}>Select a provider to review their locations and log a sales activity.</div>}
+      {prospect?<Detail key={prospect.provider_id+":"+prospect.version} p={prospect} onSaved={reload} onOpen={openLead}/>:<div className={panel+" text-sm text-slate-600"}>Select a provider to review their locations and log a sales activity.</div>}
     </div>
     <p className="text-xs text-slate-500">Source: Care Quality Commission, under the Open Government Licence. Data may be delayed, incomplete or stale. CQC does not supply email addresses in its directory. Verify details before contact; no automatic email or calls are sent.</p>
   </CastodiaPageShell>;
