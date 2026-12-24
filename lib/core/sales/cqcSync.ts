@@ -26,6 +26,14 @@ export function isTarget(p:ProviderDetails,l?:CqcLocation,locationType=""):boole
   return /^registered$/i.test(p.status)&&(!l||/^registered$/i.test(l.registrationStatus))&&/^south west$/i.test(region)&&/social care|supported living|domiciliary|home\s*care|care home|residential|nursing home|personal care/i.test(care);
 }
 export const PER_PAGE=10;
+// CQC accepts UTC whole-second timestamps. Flooring both boundaries preserves
+// contiguous inclusive-start/exclusive-end windows, even for fractional DB cursors.
+export function cqcChangeParams(cursor:Cursor):URLSearchParams {
+  const format=(value:string)=>{const d=new Date(value);if(!Number.isFinite(d.getTime()))throw new Error('Invalid CQC cursor timestamp.');return d.toISOString().replace(/\.\d{3}Z$/,'Z');};
+  const start=format(cursor.start),end=format(cursor.end);
+  if(start>=end)throw new Error('CQC time window is too short; checkpoint retained.');
+  return new URLSearchParams({startTimestamp:start,endTimestamp:end,page:String(cursor.page),perPage:String(PER_PAGE)});
+}
 export type ChangesPage={ids:string[];totalPages:number};
 export function parseChanges(raw:unknown,cursor:Cursor):ChangesPage{
   const o=obj(raw);

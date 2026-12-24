@@ -67,8 +67,8 @@ try{
   const sync=status(await request("/cqc-sync","GET",owner.token),200,"owner loads CQC sync status");assert(sync.configured&&sync.feeds?.length===2,"CQC configuration missing");
   if(env.CASTODIA_CQC_SUBSCRIPTION_KEY){
     const end=new Date(),start=new Date(end.getTime()-60000);
-    const query=new URLSearchParams({startTimestamp:start.toISOString(),endTimestamp:end.toISOString(),page:"1",perPage:"1"});
-    const response=await fetch("https://api.service.cqc.org.uk/public/v1/changes/provider?"+query,{headers:{"Ocp-Apim-Subscription-Key":env.CASTODIA_CQC_SUBSCRIPTION_KEY,Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(10000)});
+    const query=new URLSearchParams({startTimestamp:start.toISOString().replace(/\.\d{3}Z$/,"Z"),endTimestamp:end.toISOString().replace(/\.\d{3}Z$/,"Z"),page:"1",perPage:"10"});
+    const response=await fetch("https://api.service.cqc.org.uk/public/v1/changes/provider?"+query,{headers:{"Ocp-Apim-Subscription-Key":env.CASTODIA_CQC_SUBSCRIPTION_KEY.trim(),Accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(10000)});
     assert.equal(response.status,200,"CQC read-only authentication");const cqc=await response.json();assert(Array.isArray(cqc.changes),"unexpected CQC response");report("CQC live read-only connectivity");
   }
   console.log("CRM assurance COMPLETE: HTTP integration checks passed; no production data accessed.");
