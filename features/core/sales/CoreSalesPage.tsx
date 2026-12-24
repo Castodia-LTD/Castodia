@@ -8,10 +8,10 @@ const input="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-s
 const button="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50";
 const outline="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 disabled:opacity-50";
 const panel="rounded-xl border border-slate-200 bg-white p-4 shadow-sm";
-async function api(method:string,query="",body?:unknown){
+async function api(method:string,query="",body?:unknown,endpoint="/api/core/sales"){
   const {data}=await supabase.auth.getSession();
   if(!data.session)throw new Error("Sign in again to access Sales.");
-  const res=await fetch("/api/core/sales"+query,{method,cache:"no-store",headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
+  const res=await fetch(endpoint+query,{method,cache:"no-store",headers:{Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
   const json=await res.json();
   if(!res.ok)throw new SalesRequestError(json.error??"CRM request failed.",json.duplicate);
   return json;
@@ -117,6 +117,14 @@ function Detail({p,onSaved,onOpen}:{p:Prospect;onSaved:()=>void;onOpen:(id:strin
     <details className="rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer font-semibold">Edit company and contact details</summary><LeadForm p={p} onDone={onSaved} onOpen={onOpen}/></details>
     <div className="grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
       <p>Provider registration: <b>{p.registered_on??"Not supplied"}</b></p>
+      {p.cqc_details?.status&&<p>Registration status: <b>{p.cqc_details.status}</b></p>}
+      {p.cqc_synced_at&&<p>Last API refresh: {new Date(p.cqc_synced_at).toLocaleString("en-GB")}</p>}
+      {p.cqc_details?.phone&&<p>CQC telephone: {p.cqc_details.phone}</p>}
+      {p.cqc_details?.address&&<p>CQC address: {p.cqc_details.address} {p.cqc_details.postcode}</p>}
+      {p.cqc_details?.ownership&&<p>Ownership: {p.cqc_details.ownership}</p>}
+      {p.cqc_details?.activities&&<p>Regulated activities: {p.cqc_details.activities}</p>}
+      {p.cqc_details?.rating&&<p>Provider rating: {p.cqc_details.rating}</p>}
+      {safeWebsite(p.cqc_details?.website??"")&&<a className="text-teal-800 underline" target="_blank" rel="noreferrer" href={safeWebsite(p.cqc_details.website!)}>CQC-listed website</a>}
       <p>Newest location registration: <b>{p.latest_location_registration??"Not supplied"}</b></p>
       <p>{p.locations.length?"Last CQC import: "+new Date(p.imported_at).toLocaleDateString("en-GB"):"Lead created: "+new Date(p.created_at).toLocaleDateString("en-GB")}</p>
       <p>Next follow-up: {p.follow_up_on??"None"}</p>
@@ -145,6 +153,34 @@ function Detail({p,onSaved,onOpen}:{p:Prospect;onSaved:()=>void;onOpen:(id:strin
       </div>
     </details>)}
   </div>;
+}
+function CqcSyncPanel({onDone}:{onDone:()=>void}){
+  const [status,setStatus]=useState<{configured:boolean;feeds:{kind:string;completed_through:string;window_start:string|null;window_end:string|null;page:number;item_offset:number;last_success_at:string|null}[]}|null>(null);
+  const [busy,setBusy]=useState("");const [msg,setMsg]=useState("");
+  const endpoint="/api/core/sales/cqc-sync";
+  async function check(){try{setStatus(await api("GET","",undefined,endpoint));}catch(e){setMsg(message(e));}}
+  async function run(kind:string){
+    setBusy(kind);setMsg("");
+    try{
+      const r=await api("POST","",{kind},endpoint);
+      setMsg(r.status==="caught_up"?"Feed caught up.":r.processed+" changes checked · "+r.created+" new leads · "+r.updated+" refreshed · "+r.skipped+" outside target. "+(r.status==="window_complete"?"Time window completed.":"Continue to process the next batch."));
+      await check();onDone();
+    }catch(e){setMsg(message(e));}finally{setBusy("");}
+  }
+  return <details className={panel} onToggle={e=>{if(e.currentTarget.open&&!status)void check();}}>
+    <summary className="cursor-pointer font-semibold text-teal-800">Synchronise CQC API changes</summary>
+    <div className="mt-3 space-y-3">
+      <p className="text-sm text-slate-600">Refresh changed providers and locations in saved batches. New registered social-care providers in the South West are added; existing leads retain their notes, stages and opt-outs. Change timestamps are not registration dates.</p>
+      {status&&!status.configured&&<p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A server-side CQC subscription key is required before live syncing.</p>}
+      {status?.feeds.map(feed=><div key={feed.kind} className="rounded-lg border p-3 text-sm">
+        <b className="capitalize">{feed.kind} changes</b><p>Completed through: {new Date(feed.completed_through).toLocaleString("en-GB")}</p>
+        {feed.window_end&&<p>Current window to {new Date(feed.window_end).toLocaleString("en-GB")} · page {feed.page}, offset {feed.item_offset}</p>}
+        <button type="button" className={button+" mt-2"} disabled={!!busy||!status.configured} onClick={()=>void run(feed.kind)}>{busy===feed.kind?"Syncing…":"Sync next "+feed.kind+" batch"}</button>
+      </div>)}
+      <button className={outline} type="button" disabled={!!busy} onClick={()=>void check()}>Refresh sync status</button>
+      {msg&&<p role="status" className="text-sm text-slate-700">{msg}</p>}
+    </div>
+  </details>;
 }
 function ImportPanel({onDone}:{onDone:()=>void}){
   const [preview,setPreview]=useState<ReturnType<typeof importDirectory>|null>(null);
@@ -200,6 +236,7 @@ export default function CoreSalesPage(){
   return <CastodiaPageShell title="Sales & CRM" description="Discover CQC-registered providers, track outreach and manage follow-ups." maxWidth="wide">
     {error&&<div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">{error}</div>}
     <details className={panel}><summary className="cursor-pointer font-semibold text-teal-800">＋ Create lead</summary><LeadForm onDone={openLead} onOpen={openLead}/></details>
+    <CqcSyncPanel onDone={reload}/>
     <ImportPanel onDone={reload}/>
     <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setFilters(new URLSearchParams({q,region,type,stage,from,to,dateKind,follow,source}).toString());}}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

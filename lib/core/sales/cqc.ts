@@ -14,7 +14,7 @@ export type CqcLocation = {
   id: string; name: string; address: string; postcode: string; region: string;
   localAuthority: string; phone: string; website: string; serviceTypes: string;
   specialisms: string; activities: string; rating: string; reportDate: string;
-  registeredOn: string | null; registrationStatus: string; beds: string;
+  registeredOn: string | null; registrationStatus: string; beds: string; latitude?:number|null; longitude?:number|null; deregisteredOn?:string|null;
 };
 export type CqcProvider = {
   provider_id: string; provider_name: string; provider_type: string;
@@ -26,6 +26,7 @@ export type Activity = { at: string; actor: string; stage: Stage; note: string; 
 export type Prospect = CqcProvider & {
   stage: Stage; follow_up_on: string | null; version: number; history: Activity[];
   imported_at: string;
+  cqc_synced_at: string|null; cqc_details: {status?:string;address?:string;postcode?:string;region?:string;phone?:string;website?:string;ownership?:string;activities?:string;reportDate?:string;rating?:string;deregisteredOn?:string|null;locationCount?:number|null};
   cqc_provider_id: string | null; lead_source: LeadSource; source_url: string; contact_name: string; contact_role: string; business_email: string; business_phone: string; business_website: string; business_address: string; business_postcode: string; business_region: string; business_service_type: string; estimated_annual_value_pence: number; created_at: string;
 };
 export function dateOnly(value: string): string | null {
