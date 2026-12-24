@@ -25,7 +25,7 @@ const base="http://127.0.0.1:4178/api/core/sales";
 const report=(step)=>console.log("CRM assurance PASS: "+step);
 function ensure(result,step){if(result.error)throw new Error(step+" failed ("+(result.error.code??result.error.status??"unknown")+")");return result.data;}
 async function account(role){
-  const email="crm-assurance-"+role+"-"+run+"@example.test";
+  const email="crm-assurance-"+role+"-"+run+"-"+randomUUID().slice(0,8)+"@example.test";
   const password=randomBytes(32).toString("base64url")+"Aa1!";
   const created=ensure(await admin.auth.admin.createUser({email,password,email_confirm:true}),"create synthetic auth user");
   const id=created.user.id; fixtures.push(id);
