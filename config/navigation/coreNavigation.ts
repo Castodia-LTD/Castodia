@@ -13,6 +13,11 @@ export const coreNavigation: AppShellLink[] = [
     icon: "organisations",
   },
   {
+    label: "Sales & CRM",
+    href: "/core/sales",
+    icon: "organisations",
+  },
+  {
     label: "Issues",
     href: "/core/issues",
     icon: "issues",
