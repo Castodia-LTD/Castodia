@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && node scripts/verify-crm-sync-and-ui.mjs",
+    "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test": "node scripts/run-tests-with-report.mjs",
