@@ -22,6 +22,11 @@ function fixture(){
   return {db,query};
 }
 const request=(params:string)=>new NextRequest("http://localhost/api/core/sales?"+params);
+async function get(params:string){
+  const response=await GET(request(params));
+  if(!response)throw new Error("CRM route returned no response.");
+  return response;
+}
 
 describe("CRM registration filter API",()=>{
   beforeEach(()=>{vi.useFakeTimers({toFake:["Date"]});vi.setSystemTime(new Date("2026-12-28T12:00:00Z"));});
@@ -29,7 +34,7 @@ describe("CRM registration filter API",()=>{
 
   it("applies provider date bounds, existing filters and newest-first ordering before pagination",async()=>{
     const {db,query}=fixture();
-    const response=await GET(request("registrationPeriod=7&stage=new&region=South%20West&registrationStatus=Registered&page=1"));
+    const response=await get("registrationPeriod=7&stage=new&region=South%20West&registrationStatus=Registered&page=1");
     expect(response.status).toBe(200);
     expect(db.from).toHaveBeenCalledWith("crm_providers");
     expect(query.select).toHaveBeenCalledWith("*",{count:"exact"});
@@ -49,7 +54,7 @@ describe("CRM registration filter API",()=>{
 
   it("retains explicit location date searches independently of the badge",async()=>{
     const {query}=fixture();
-    const response=await GET(request("dateKind=location&registrationPeriod=custom&from=2026-12-01&to=2026-12-28"));
+    const response=await get("dateKind=location&registrationPeriod=custom&from=2026-12-01&to=2026-12-28");
     expect(response.status).toBe(200);
     expect(query.gte).toHaveBeenCalledExactlyOnceWith("latest_location_registration","2026-12-01");
     expect(query.lte).toHaveBeenCalledExactlyOnceWith("latest_location_registration","2026-12-28");
@@ -59,11 +64,11 @@ describe("CRM registration filter API",()=>{
 
   it("does not add bounds for Any time, and rejects invalid ranges instead of silently widening the result",async()=>{
     const {query}=fixture();
-    expect((await GET(request(""))).status).toBe(200);
+    expect((await get("")).status).toBe(200);
     expect(query.gte).not.toHaveBeenCalled();
     expect(query.lte).not.toHaveBeenCalled();
     query.range.mockClear();
-    const response=await GET(request("registrationPeriod=custom&from=2026-12-28&to=2026-12-01"));
+    const response=await get("registrationPeriod=custom&from=2026-12-28&to=2026-12-01");
     expect(response.status).toBe(400);
     expect(query.range).not.toHaveBeenCalled();
   });
@@ -71,7 +76,7 @@ describe("CRM registration filter API",()=>{
   it("preserves the owner access guard",async()=>{
     const {db}=fixture();
     salesAccessMock.mockResolvedValue({error:Response.json({error:"Forbidden"},{status:403})});
-    expect((await GET(request("registrationPeriod=7"))).status).toBe(403);
+    expect((await get("registrationPeriod=7")).status).toBe(403);
     expect(db.from).not.toHaveBeenCalled();
   });
 });
