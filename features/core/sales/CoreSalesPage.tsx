@@ -259,8 +259,8 @@ export default function CoreSalesPage(){
   const [rows,setRows]=useState<Prospect[]>([]);const [count,setCount]=useState(0);const [page,setPage]=useState(0);
   const [q,setQ]=useState("");const [region,setRegion]=useState("");const [type,setType]=useState("");const [stage,setStage]=useState("");const [from,setFrom]=useState("");const [to,setTo]=useState("");const [dateKind,setDateKind]=useState("provider");const [follow,setFollow]=useState("");
   const [source,setSource]=useState("");const [registrationStatus,setRegistrationStatus]=useState("");const [registrationPeriod,setRegistrationPeriod]=useState("");const [filters,setFilters]=useState("");const [selected,setSelected]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(true);const [refresh,setRefresh]=useState(0);
-  const reload=useCallback(()=>setRefresh(r=>r+1),[]);
-  useEffect(()=>{let current=true;setBusy(true);setError("");
+  const reload=useCallback(()=>{setBusy(true);setError("");setRefresh(r=>r+1);},[]);
+  useEffect(()=>{let current=true;
     api("GET","?"+filters+"&page="+page).then(r=>{if(current){setRows(r.rows);setCount(r.count??0);}}).catch(e=>{if(current){setError(message(e));setRows([]);setCount(0);}}).finally(()=>{if(current)setBusy(false);});
     return()=>{current=false;};
   },[filters,page,refresh]);
@@ -271,7 +271,7 @@ export default function CoreSalesPage(){
     <details className={panel}><summary className="cursor-pointer font-semibold text-teal-800">＋ Create lead</summary><LeadForm onDone={openLead} onOpen={openLead}/></details>
     <CqcSyncPanel onDone={reload}/>
     <ImportPanel onDone={reload}/>
-    <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setSelected("");setFilters(new URLSearchParams({q,region,type,stage,dateKind,registrationPeriod,from:registrationPeriod==="custom"?from:"",to:registrationPeriod==="custom"?to:"",follow,source,registrationStatus}).toString());}}>
+    <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setSelected("");setFilters(new URLSearchParams({q,region,type,stage,dateKind,registrationPeriod,from:registrationPeriod==="custom"?from:"",to:registrationPeriod==="custom"?to:"",follow,source,registrationStatus}).toString());reload();}}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Label name="Company, town, postcode or specialism"><input className={input} value={q} onChange={e=>setQ(e.target.value)}/></Label>
       <Label name="Region"><input className={input} value={region} onChange={e=>setRegion(e.target.value)} placeholder="Any region"/></Label>
@@ -288,7 +288,7 @@ export default function CoreSalesPage(){
       <Label name="Follow-ups"><select className={input} value={follow} onChange={e=>setFollow(e.target.value)}><option value="">All</option><option value="1">Scheduled</option><option value="due">Due or overdue</option></select></Label>
       </div>
       <p className="text-xs text-slate-600">Use provider registration to find newly registered providers, rather than new locations of existing companies. Results show the newest selected registration dates first.</p>
-      <div className="flex gap-2"><button className={button}>Apply filters</button><button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setSelected("");setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setDateKind("provider");setRegistrationPeriod("");setFollow("");setSource("");setRegistrationStatus("");}}>Clear filters</button></div>
+      <div className="flex gap-2"><button className={button}>Apply filters</button><button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setSelected("");setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setDateKind("provider");setRegistrationPeriod("");setFollow("");setSource("");setRegistrationStatus("");reload();}}>Clear filters</button></div>
     </form>
     <div className="flex flex-wrap gap-2">{stages.map(s=><StageBadge key={s[0]} stage={s[0]}/>)}</div>
     <div className="grid gap-4">
@@ -300,7 +300,7 @@ export default function CoreSalesPage(){
           <span className="mt-1 block text-xs">{p.service_types||p.business_service_type||p.provider_type||"Type unknown"}</span>
           <span className="mt-1 block text-xs">Provider registration: {p.registered_on??"Unknown"}{p.latest_location_registration?" · Newest location: "+p.latest_location_registration:""}{p.cqc_details?.status?" · "+p.cqc_details.status:""}{p.follow_up_on?" · Follow up "+p.follow_up_on:""}</span>
         </button></li>)}</ul>}
-        <div className="flex items-center justify-between gap-2"><button className={outline} disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span className="text-xs text-slate-600">Page {page+1}</span><button className={outline} disabled={busy||(page+1)*25>=count} onClick={()=>setPage(p=>p+1)}>Next</button></div>
+        <div className="flex items-center justify-between gap-2"><button className={outline} disabled={busy||page===0} onClick={()=>{setBusy(true);setError("");setPage(p=>p-1);}}>Previous</button><span className="text-xs text-slate-600">Page {page+1}</span><button className={outline} disabled={busy||(page+1)*25>=count} onClick={()=>{setBusy(true);setError("");setPage(p=>p+1);}}>Next</button></div>
       </section>
       {prospect&&<CompanyDrawer onDismiss={()=>setSelected("")}><Detail key={prospect.provider_id+":"+prospect.version} p={prospect} onSaved={reload} onOpen={openLead}/></CompanyDrawer>}
     </div>
