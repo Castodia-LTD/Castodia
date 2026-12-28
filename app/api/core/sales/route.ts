@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { salesAccess, reply } from "@/lib/core/sales/server";
-import { dateOnly, stages, leadSources } from "@/lib/core/sales/cqc";
+import { dateOnly, stages, leadSources, registrationDateFilter, registrationDateWindow, isNewlyRegistered } from "@/lib/core/sales/cqc";
 import { validateCqcId, validateLead } from "@/lib/core/sales/manualLead";
 import { randomUUID } from "node:crypto";
 export const dynamic="force-dynamic";
@@ -21,8 +21,9 @@ export async function GET(request:NextRequest){
     if(leadSources.some(s=>s[0]===p.get("source")))q=q.eq("lead_source",p.get("source"));
     if(p.get("id")&&validId(p.get("id")))q=q.eq("provider_id",p.get("id"));
     if(stages.some(s=>s[0]===p.get("stage")))q=q.eq("stage",p.get("stage"));
-    const dateField=p.get("dateKind")==="location"?"latest_location_registration":"registered_on";
-    const from=dateOnly(p.get("from")??"");const to=dateOnly(p.get("to")??"");
+    const now=new Date();
+    let dates;try{dates=registrationDateFilter(p,now);}catch(e){return reply({error:e instanceof Error?e.message:"Invalid registration filter."},400);}
+    const {dateField,from,to}=dates;
     if(from)q=q.gte(dateField,from);if(to)q=q.lte(dateField,to);
     if(p.get("follow")==="1")q=q.not("follow_up_on","is",null);
     if(p.get("follow")==="due"){
@@ -31,7 +32,8 @@ export async function GET(request:NextRequest){
     }
     const {data,error,count}=await q.order(dateField,{ascending:false,nullsFirst:false}).order("provider_id").range(page*25,page*25+24);
     if(error)return reply({error:"Unable to load CRM records. Verify the dedicated database setup."},503);
-    return reply({rows:data,count});
+    const recent=registrationDateWindow(30,now);
+    return reply({rows:(data??[]).map(row=>({...row,newly_registered:isNewlyRegistered(row.registered_on,row.cqc_details?.status,recent)})),count});
   }catch{return reply({error:"Unable to load CRM."},500);}
 }
 export async function POST(request:NextRequest){
