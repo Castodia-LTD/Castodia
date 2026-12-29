@@ -2,7 +2,7 @@
 import { useCallback,useEffect,useRef,useState } from "react";
 import { CastodiaPageShell } from "@/components/castodia";
 import { supabase } from "@/lib/supabase";
-import { cqcLocationUrl,cqcProviderUrl,importDirectory,safeWebsite,stages,leadSources,type LeadSource,type Prospect,type CqcProvider,type Stage } from "@/lib/core/sales/cqc";
+import { cqcLocationUrl,cqcProviderUrl,importDirectory,safeWebsite,stages,leadSources,registrationPeriods,type LeadSource,type Prospect,type CqcProvider,type Stage } from "@/lib/core/sales/cqc";
 
 const input="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:ring-teal-600";
 const button="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50";
@@ -258,9 +258,9 @@ function ImportPanel({onDone}:{onDone:()=>void}){
 export default function CoreSalesPage(){
   const [rows,setRows]=useState<Prospect[]>([]);const [count,setCount]=useState(0);const [page,setPage]=useState(0);
   const [q,setQ]=useState("");const [region,setRegion]=useState("");const [type,setType]=useState("");const [stage,setStage]=useState("");const [from,setFrom]=useState("");const [to,setTo]=useState("");const [dateKind,setDateKind]=useState("provider");const [follow,setFollow]=useState("");
-  const [source,setSource]=useState("");const [registrationStatus,setRegistrationStatus]=useState("");const [filters,setFilters]=useState("");const [selected,setSelected]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(true);const [refresh,setRefresh]=useState(0);
-  const reload=useCallback(()=>setRefresh(r=>r+1),[]);
-  useEffect(()=>{let current=true;setBusy(true);setError("");
+  const [source,setSource]=useState("");const [registrationStatus,setRegistrationStatus]=useState("");const [registrationPeriod,setRegistrationPeriod]=useState("");const [filters,setFilters]=useState("");const [selected,setSelected]=useState("");const [error,setError]=useState("");const [busy,setBusy]=useState(true);const [refresh,setRefresh]=useState(0);
+  const reload=useCallback(()=>{setBusy(true);setError("");setRefresh(r=>r+1);},[]);
+  useEffect(()=>{let current=true;
     api("GET","?"+filters+"&page="+page).then(r=>{if(current){setRows(r.rows);setCount(r.count??0);}}).catch(e=>{if(current){setError(message(e));setRows([]);setCount(0);}}).finally(()=>{if(current)setBusy(false);});
     return()=>{current=false;};
   },[filters,page,refresh]);
@@ -271,7 +271,7 @@ export default function CoreSalesPage(){
     <details className={panel}><summary className="cursor-pointer font-semibold text-teal-800">＋ Create lead</summary><LeadForm onDone={openLead} onOpen={openLead}/></details>
     <CqcSyncPanel onDone={reload}/>
     <ImportPanel onDone={reload}/>
-    <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setFilters(new URLSearchParams({q,region,type,stage,from,to,dateKind,follow,source,registrationStatus}).toString());}}>
+    <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setSelected("");setFilters(new URLSearchParams({q,region,type,stage,dateKind,registrationPeriod,from:registrationPeriod==="custom"?from:"",to:registrationPeriod==="custom"?to:"",follow,source,registrationStatus}).toString());reload();}}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Label name="Company, town, postcode or specialism"><input className={input} value={q} onChange={e=>setQ(e.target.value)}/></Label>
       <Label name="Region"><input className={input} value={region} onChange={e=>setRegion(e.target.value)} placeholder="Any region"/></Label>
@@ -280,23 +280,27 @@ export default function CoreSalesPage(){
       <Label name="Sales stage"><select className={input} value={stage} onChange={e=>setStage(e.target.value)}><option value="">All stages</option>{stages.map(s=><option key={s[0]} value={s[0]}>{s[1]}</option>)}</select></Label>
       <Label name="CQC provider status"><select className={input} value={registrationStatus} onChange={e=>setRegistrationStatus(e.target.value)}><option value="">All statuses</option><option value="Registered">Registered</option><option value="Deregistered">Deregistered</option></select></Label>
       <Label name="Registration date refers to"><select className={input} value={dateKind} onChange={e=>setDateKind(e.target.value)}><option value="provider">Provider registration</option><option value="location">Newest location registration</option></select></Label>
-      <Label name="Registered from"><input className={input} type="date" value={from} onChange={e=>setFrom(e.target.value)}/></Label>
-      <Label name="Registered to"><input className={input} type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></Label>
+      <Label name="Registration period"><select className={input} value={registrationPeriod} onChange={e=>{setRegistrationPeriod(e.target.value);setFrom("");setTo("");}}><option value="">Any time</option>{registrationPeriods.map(days=><option key={days} value={days}>Last {days} days</option>)}<option value="custom">Custom date range</option></select></Label>
+      {registrationPeriod==="custom"&&<>
+        <Label name="Registered from"><input className={input} type="date" max={to||undefined} value={from} onChange={e=>setFrom(e.target.value)}/></Label>
+        <Label name="Registered to"><input className={input} type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></Label>
+      </>}
       <Label name="Follow-ups"><select className={input} value={follow} onChange={e=>setFollow(e.target.value)}><option value="">All</option><option value="1">Scheduled</option><option value="due">Due or overdue</option></select></Label>
       </div>
-      <div className="flex gap-2"><button className={button}>Apply filters</button><button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setDateKind("provider");setFollow("");setSource("");setRegistrationStatus("");}}>Clear filters</button></div>
+      <p className="text-xs text-slate-600">Use provider registration to find newly registered providers, rather than new locations of existing companies. Results show the newest selected registration dates first.</p>
+      <div className="flex gap-2"><button className={button}>Apply filters</button><button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setSelected("");setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setDateKind("provider");setRegistrationPeriod("");setFollow("");setSource("");setRegistrationStatus("");reload();}}>Clear filters</button></div>
     </form>
     <div className="flex flex-wrap gap-2">{stages.map(s=><StageBadge key={s[0]} stage={s[0]}/>)}</div>
     <div className="grid gap-4">
       <section className={panel+" space-y-3"}>
         <div className="flex justify-between items-center"><h2 className="font-semibold text-slate-900">Leads · {count.toLocaleString()}</h2><button className={outline} onClick={reload}>Refresh</button></div>
         {busy?<p role="status" className="text-slate-600">Loading…</p>:rows.length===0?<p className="text-sm text-slate-600">No matching leads. Create a lead, import the directory or adjust your filters.</p>:<ul className="space-y-2">{rows.map(p=><li key={p.provider_id}><button type="button" onClick={()=>setSelected(p.provider_id)} className={"w-full rounded-lg border p-3 text-left hover:ring-2 hover:ring-teal-600 "+(stages.find(s=>s[0]===p.stage)?.[2]??"border-slate-200")+(selected===p.provider_id?" ring-2 ring-teal-700":"")}>
-          <span className="flex flex-wrap justify-between items-start gap-2"><span className="font-semibold">{p.provider_name}</span><StageBadge stage={p.stage}/></span>
+          <span className="flex flex-wrap justify-between items-start gap-2"><span className="font-semibold">{p.provider_name}</span><span className="flex flex-wrap items-center gap-2">{p.newly_registered&&<span className="rounded-full border border-teal-300 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-900" title="Provider registered within the last 30 calendar days">Newly registered</span>}<StageBadge stage={p.stage}/></span></span>
           <span className="mt-1 block text-xs">{p.regions||p.business_region||"Region unknown"} · {leadSources.find(s=>s[0]===p.lead_source)?.[1]??p.lead_source}</span>
           <span className="mt-1 block text-xs">{p.service_types||p.business_service_type||p.provider_type||"Type unknown"}</span>
-          <span className="mt-1 block text-xs">Registration date: {p.registered_on??"Unknown"}{p.cqc_details?.status?" · "+p.cqc_details.status:""}{p.follow_up_on?" · Follow up "+p.follow_up_on:""}</span>
+          <span className="mt-1 block text-xs">Provider registration: {p.registered_on??"Unknown"}{p.latest_location_registration?" · Newest location: "+p.latest_location_registration:""}{p.cqc_details?.status?" · "+p.cqc_details.status:""}{p.follow_up_on?" · Follow up "+p.follow_up_on:""}</span>
         </button></li>)}</ul>}
-        <div className="flex items-center justify-between gap-2"><button className={outline} disabled={busy||page===0} onClick={()=>setPage(p=>p-1)}>Previous</button><span className="text-xs text-slate-600">Page {page+1}</span><button className={outline} disabled={busy||(page+1)*25>=count} onClick={()=>setPage(p=>p+1)}>Next</button></div>
+        <div className="flex items-center justify-between gap-2"><button className={outline} disabled={busy||page===0} onClick={()=>{setBusy(true);setError("");setPage(p=>p-1);}}>Previous</button><span className="text-xs text-slate-600">Page {page+1}</span><button className={outline} disabled={busy||(page+1)*25>=count} onClick={()=>{setBusy(true);setError("");setPage(p=>p+1);}}>Next</button></div>
       </section>
       {prospect&&<CompanyDrawer onDismiss={()=>setSelected("")}><Detail key={prospect.provider_id+":"+prospect.version} p={prospect} onSaved={reload} onOpen={openLead}/></CompanyDrawer>}
     </div>

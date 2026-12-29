@@ -26,6 +26,7 @@ export type Activity = { at: string; actor: string; stage: Stage; note: string; 
 export type Prospect = CqcProvider & {
   stage: Stage; follow_up_on: string | null; version: number; history: Activity[];
   imported_at: string;
+  newly_registered: boolean;
   cqc_synced_at: string|null; cqc_details: {status?:string;address?:string;postcode?:string;region?:string;phone?:string;website?:string;ownership?:string;activities?:string;reportDate?:string;rating?:string;deregisteredOn?:string|null;locationCount?:number|null};
   cqc_provider_id: string | null; lead_source: LeadSource; source_url: string; manager_name: string; manager_source_url: string; contact_name: string; contact_role: string; business_email: string; business_phone: string; business_website: string; business_address: string; business_postcode: string; business_region: string; business_service_type: string; estimated_annual_value_pence: number; created_at: string;
 };
@@ -36,6 +37,39 @@ export function dateOnly(value: string): string | null {
   const d = new Date(iso+"T00:00:00Z");
   return iso && !Number.isNaN(d.getTime()) && d.toISOString().slice(0,10) === iso ? iso : null;
 }
+export const registrationPeriods = [7,30,60,90] as const;
+export type RegistrationPeriod = typeof registrationPeriods[number];
+
+// Calendar days in England, including today. UTC arithmetic on a date-only
+// value avoids DST changes shortening or extending the selected date range.
+export function registrationDateWindow(days: RegistrationPeriod, now = new Date()): {from:string;to:string} {
+  const parts = new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(p=>p.type===type)?.value;
+  const to = [part("year"),part("month"),part("day")].join("-");
+  const start = new Date(to+"T00:00:00Z");
+  start.setUTCDate(start.getUTCDate()-days+1);
+  return {from:start.toISOString().slice(0,10),to};
+}
+
+export function registrationDateFilter(params: URLSearchParams, now = new Date()) {
+  const dateField = params.get("dateKind")==="location"?"latest_location_registration":"registered_on";
+  const period = params.get("registrationPeriod");
+  const preset = registrationPeriods.find(days=>String(days)===period);
+  if(preset) return {dateField,...registrationDateWindow(preset,now)};
+  if(period&&period!=="custom") throw new Error("Invalid registration period.");
+  // Existing from/to query parameters continue to work when no preset is set.
+  const rawFrom=params.get("from")??"";
+  const rawTo=params.get("to")??"";
+  const from=dateOnly(rawFrom),to=dateOnly(rawTo);
+  if((rawFrom&&!from)||(rawTo&&!to)) throw new Error("Invalid registration date.");
+  if(from&&to&&from>to) throw new Error("Registration start date must not be after the end date.");
+  return {dateField,from,to};
+}
+
+export function isNewlyRegistered(date: string|null, status: string|undefined, window: {from:string;to:string}): boolean {
+  return !!date&&date>=window.from&&date<=window.to&&status?.trim().toLowerCase()!=="deregistered";
+}
+
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []; let row: string[] = [], cell = "", quoted = false;
   const input = text.replace(/^\uFEFF/, "");

@@ -36,3 +36,9 @@ Preview build at commit `99fcbbcdf1b7cf34f41088aad98905a04dd95cda` completed com
 
 ## National unfiltered ingestion
 New sync batches and CSV imports retain all valid CQC provider/location records, including non-South-West and deregistered records. Search filters only affect displayed results. The CQC register covers England; no automatic ingestion from other UK regulators is included. Previously skipped change IDs are not recovered automatically; import the official baseline CSV or plan a controlled replay. Manual bounded batches and import review remain in place to control resource use. No automatic outreach.
+
+
+## Newly registered providers
+In Sales & CRM, keep **Registration date refers to** set to Provider registration and choose **Registration period** (last 7, 30, 60 or 90 days, or a custom date range), then apply the filters. Relative ranges count inclusive calendar days in Europe/London and recalculate on refresh. They query the stored CQC provider registration date, not the import, sync or newest-location date. Location-based searches remain available separately. Missing dates do not match a bounded range. Results are sorted newest first by the chosen field, across the entire filtered directory, before pagination. All other search, stage, source and follow-up filters still apply. Select CQC provider status Registered to restrict the results to confirmed registered records.
+
+The Newly registered badge identifies providers with a known provider registration date in the last 30 calendar days, excluding explicitly deregistered providers. It is informational: it does not change sales stages, override opt-outs or initiate outreach. Fresh CQC API updates and CSV imports with provider registration dates become eligible as they arrive; incomplete historical data requires a directory import or authorised sync. This feature needs no CRM schema migration.

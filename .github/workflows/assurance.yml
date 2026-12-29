@@ -40,8 +40,8 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci
-      - name: Run database-independent security tests
-        run: npx vitest run tests/security
+      - name: Run database-independent security and unit tests
+        run: npx vitest run tests/security tests/unit
 
   integration:
     name: Integration tests (dedicated test database)
