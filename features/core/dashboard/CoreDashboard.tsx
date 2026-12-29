@@ -22,6 +22,7 @@ import {
 } from "@/components/castodia";
 
 import { supabase } from "@/lib/supabase";
+import DatabaseHealth from "./DatabaseHealth";
 
 type Organisation = {
   id: string;
@@ -219,6 +220,8 @@ export default function CoreDashboardPage() {
       description="Monitor Castodia organisations, users and CastodiaCore activity."
       maxWidth="wide"
     >
+      <DatabaseHealth />
+
       {loadError ? (
         <CastodiaCard>
           <div className="flex items-start gap-3">

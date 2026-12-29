@@ -1,0 +1,55 @@
+name: Supabase database health
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: supabase-database-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    if: github.ref == 'refs/heads/main'
+    name: ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: Production
+            project_ref: ijlvsfypeesmlognujbs
+            key_secret: CASTODIA_HEALTH_PRODUCTION_PUBLISHABLE_KEY
+          - environment: Staging
+            project_ref: agmgwwktarkmjkaagkpk
+            key_secret: CASTODIA_HEALTH_STAGING_PUBLISHABLE_KEY
+    steps:
+      - name: Check database API without reading records
+        shell: bash
+        env:
+          PROJECT_REF: ${{ matrix.project_ref }}
+          PUBLISHABLE_KEY: ${{ secrets[matrix.key_secret] }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PUBLISHABLE_KEY" =~ ^sb_publishable_[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::Missing or invalid publishable health-check key."
+            exit 1
+          fi
+          # HEAD + limit=0 + no count: no record values, no writes, no RLS bypass.
+          # Pass the key via curl config stdin; do not log response headers/body.
+          if ! status=$(printf 'header = "apikey: %s"\n' "$PUBLISHABLE_KEY" | curl --config - \
+            --silent --head --output /dev/null --write-out '%{http_code}' \
+            --connect-timeout 5 --max-time 15 --retry 2 --retry-max-time 45 \
+            "https://${PROJECT_REF}.supabase.co/rest/v1/organisation_modules?select=module_key&limit=0"); then
+            echo "::error::Database API connection failed."
+            exit 1
+          fi
+          if [[ "$status" != 200 ]]; then
+            echo "::error::Database API check failed (HTTP $status)."
+            exit 1
+          fi
+          echo "Database API health check succeeded."
