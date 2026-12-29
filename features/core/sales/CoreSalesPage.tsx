@@ -216,6 +216,75 @@ function CqcSyncPanel({onDone}:{onDone:()=>void}){
     </div>
   </details>;
 }
+type RegistrationBackfillStatus={
+  configured?:boolean;state:"idle"|"running"|"paused"|"complete";runId:string|null;lastError:string;
+  total:number;processed:number;enriched:number;noDate:number;notFound:number;skipped:number;failed:number;waitMs:number;
+  linked?:number;known?:number;eligible?:number;unresolved?:number;
+};
+function RegistrationBackfillPanel({onDone}:{onDone:()=>void}){
+  const [status,setStatus]=useState<RegistrationBackfillStatus|null>(null);
+  const [running,setRunning]=useState(false);const [msg,setMsg]=useState("");
+  const active=useRef(false);const mounted=useRef(true);const worker=useRef(false);
+  const endpoint="/api/core/sales/cqc-registration-backfill";
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;active.current=false;};},[]);
+  async function check(){
+    try{const result=await api("GET","",undefined,endpoint);if(mounted.current)setStatus(result);}
+    catch(e){if(mounted.current)setMsg(message(e));}
+  }
+  function progress(p:RegistrationBackfillStatus){if(mounted.current)setStatus(s=>({...s,...p}));}
+  async function run(){
+    if(worker.current)return;
+    worker.current=true;active.current=true;setRunning(true);setMsg("");
+    try{
+      const started=await api("POST","",{action:"start"},endpoint);
+      progress(started.progress);
+      let current=started.progress as RegistrationBackfillStatus;
+      while(active.current&&current.state==="running"){
+        const result=await api("POST","",{action:"step"},endpoint);
+        current=result.progress as RegistrationBackfillStatus;progress(current);
+        if(current.state!=="running"||!active.current)break;
+        const wait=Math.max(1000,Math.min(10000,Number(result.waitMs??current.waitMs)||0));
+        await new Promise(resolve=>setTimeout(resolve,wait));
+      }
+      if(mounted.current){
+        setMsg(current.state==="complete"?"Batch completed. Start the next batch when ready.":current.state==="paused"?"Backfill paused. Saved results are retained.":"Backfill stopped. Saved results are retained.");
+        await check();onDone();
+      }
+    }catch(e){if(mounted.current){setMsg(message(e));await check();onDone();}}
+    finally{worker.current=false;active.current=false;if(mounted.current)setRunning(false);}
+  }
+  async function pause(){
+    active.current=false;setMsg("Pausing after the current requests finish…");
+    try{const result=await api("POST","",{action:"pause"},endpoint);progress(result.progress);setMsg("Backfill paused. Any in-flight updates will be saved.");await check();}
+    catch(e){setMsg(message(e));}
+  }
+  const percentage=status?.total?Math.round(status.processed/status.total*100):0;
+  return <details className={panel} onToggle={e=>{if(e.currentTarget.open&&!status)void check();}}>
+    <summary className="cursor-pointer font-semibold text-teal-800">Backfill missing provider registration dates</summary>
+    <div className="mt-3 space-y-3">
+      <p className="text-sm text-slate-600">Enrich existing CQC leads in batches of up to 2,000 providers, limited to 100 requests per minute. Completed records are not requested again. Registration dates are never inferred from locations or import dates.</p>
+      {status?.linked!==undefined&&<div className="grid gap-2 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3">
+        <p><b>{status.known?.toLocaleString()} / {status.linked.toLocaleString()}</b> known dates</p>
+        <p><b>{status.eligible?.toLocaleString()}</b> not yet checked</p>
+        <p><b>{status.unresolved?.toLocaleString()}</b> checked but unresolved</p>
+      </div>}
+      {status?.total?<>
+        <div className="flex justify-between text-sm font-medium"><span>{status.processed.toLocaleString()} / {status.total.toLocaleString()} processed</span><span>{percentage}%</span></div>
+        <progress className="h-3 w-full accent-teal-700" value={status.processed} max={status.total} aria-label="Registration backfill progress"/>
+        <p className="text-xs text-slate-600">{status.enriched.toLocaleString()} dates enriched · {status.noDate+status.notFound} unavailable · {status.skipped} already resolved · {status.failed} failed</p>
+      </>:null}
+      {status?.lastError&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{status.lastError}</p>}
+      {status&&!status.configured&&<p className="text-sm text-amber-900">Configure the CQC subscription key before starting.</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={button} disabled={running||!status?.configured||((status.state==="idle"||status.state==="complete")&&status.eligible===0)} onClick={()=>void run()}>{running?"Backfill running…":status?.state==="running"||status?.state==="paused"?"Resume current batch":"Start next 2,000-provider batch"}</button>
+        <button type="button" className={outline} disabled={!running&&status?.state!=="running"} onClick={()=>void pause()}>Pause</button>
+        <button type="button" className={outline} disabled={running} onClick={()=>void check()}>Refresh progress</button>
+      </div>
+      <p className="text-xs text-slate-600">Keep this page open while a batch runs. Leaving the page stops new requests; reopen and resume to continue. Existing notes, stages, contacts and location data are untouched. Do not run the separate change sync at the same time.</p>
+      {msg&&<p role="status" className="text-sm text-slate-700">{msg}</p>}
+    </div>
+  </details>;
+}
 function ImportPanel({onDone}:{onDone:()=>void}){
   const [preview,setPreview]=useState<ReturnType<typeof importDirectory>|null>(null);
   const [status,setStatus]=useState("");const [busy,setBusy]=useState(false);
@@ -270,6 +339,7 @@ export default function CoreSalesPage(){
     {error&&<div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">{error}</div>}
     <details className={panel}><summary className="cursor-pointer font-semibold text-teal-800">＋ Create lead</summary><LeadForm onDone={openLead} onOpen={openLead}/></details>
     <CqcSyncPanel onDone={reload}/>
+    <RegistrationBackfillPanel onDone={reload}/>
     <ImportPanel onDone={reload}/>
     <form className={panel+" space-y-3"} onSubmit={e=>{e.preventDefault();setPage(0);setSelected("");setFilters(new URLSearchParams({q,region,type,stage,dateKind,registrationPeriod,from:registrationPeriod==="custom"?from:"",to:registrationPeriod==="custom"?to:"",follow,source,registrationStatus}).toString());reload();}}>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
