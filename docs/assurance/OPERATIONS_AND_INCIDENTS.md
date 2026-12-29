@@ -39,3 +39,17 @@ Each production release should retain CI evidence, migration list, deployment ap
 ## External evidence required for DTAC
 
 Before representing operational controls as complete, retain actual provider configuration evidence, restore-test results, incident exercises or real incident records, access-review records, business-continuity test evidence and current contact/escalation details.
+## Scheduled database API checks
+
+The `supabase-health.yml` workflow checks production and staging independently every six hours (17 minutes past 00, 06, 12 and 18 UTC). It uses a HEAD request with limit=0 and no row count against the non-care `organisation_modules` configuration endpoint. It returns no rows, writes nothing, and uses a publishable key only; existing RLS remains in effect.
+
+Before enabling monitoring, create these two repository Actions secrets in Settings → Secrets and variables → Actions:
+
+- `CASTODIA_HEALTH_PRODUCTION_PUBLISHABLE_KEY`: the production Supabase publishable key.
+- `CASTODIA_HEALTH_STAGING_PUBLISHABLE_KEY`: the staging Supabase publishable key.
+
+Use the modern `sb_publishable_...` key in each project’s API Keys settings, not an anon JWT, secret key, service-role key or database password. Project references are pinned to prevent accidental cross-environment checks. After merging to main, manually run the workflow and verify both jobs pass. GitHub records separate job results and can notify the workflow owner on failure. Since this repository is public, the job names and success/failure outcomes are public; no keys, response bodies or care information are logged.
+
+CastodiaCore's dashboard displays the most recent completed scheduled/manual run on main, with independent results and UK timestamps. Missing, cancelled or unreadable checks are unverified; checks older than nine hours are overdue. GitHub API failures/rate limits display unverified rather than falsely claiming health. The dashboard depends on Castodia authentication; use GitHub Actions directly during a complete outage. This is an API connectivity check only, not a care workflow, backup, RLS, or uptime certification.
+
+Supabase documents that a few daily database requests typically prevent free-project inactivity pausing, but does not guarantee it. GitHub schedules may be delayed or disabled after repository inactivity; review workflow notifications and overdue checks. Paid Supabase plans are the documented way to eliminate inactivity pausing; this workflow adds no paid service.
