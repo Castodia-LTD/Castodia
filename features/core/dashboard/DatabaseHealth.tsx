@@ -12,6 +12,12 @@ const labels = {
   unknown: { text: "Not verified", variant: "neutral" },
 } as const;
 
+function formatTime(value: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London",
+  }).format(new Date(value)) + " (UK time)";
+}
+
 export default function DatabaseHealth() {
   const [checks, setChecks] = useState<HealthCheck[]>(unknownChecks);
   const [loading, setLoading] = useState(true);
@@ -42,7 +48,7 @@ export default function DatabaseHealth() {
   }, []);
 
   return (
-    <CastodiaSection title="Database health" description="Scheduled connectivity checks every six hours. This is not a full service-availability assessment.">
+    <CastodiaSection title="Database health" description="Vercel and GitHub check connectivity every six hours. Latest verified result shown. Not a full service-availability assessment.">
       <div className="grid gap-4 sm:grid-cols-2" aria-live="polite">
         {checks.map(check => (
           <CastodiaCard key={check.environment} padding="md">
@@ -53,15 +59,19 @@ export default function DatabaseHealth() {
               </CastodiaBadge>
             </div>
             <p className="mt-2 text-sm text-slate-500">
-              {check.checkedAt ? "Last check: " + new Intl.DateTimeFormat("en-GB", {
-                dateStyle: "medium", timeStyle: "short", timeZone: "Europe/London",
-              }).format(new Date(check.checkedAt)) + " (UK time)" : "No verified check available"}
+              {check.checkedAt ? "Last check: " + formatTime(check.checkedAt) : "No verified check available"}
+            </p>
+            {check.source && <p className="mt-1 text-xs text-slate-500">Source: {check.source}</p>}
+            <p className="mt-2 text-xs text-slate-500">
+              Vercel schedule: {loading ? "Loading…" : check.vercel
+                ? labels[check.vercel.status].text + " · " + formatTime(check.vercel.checkedAt)
+                : "Not yet verified"}
             </p>
           </CastodiaCard>
         ))}
       </div>
       <a href="https://github.com/Castodia-LTD/Castodia/actions/workflows/supabase-health.yml" target="_blank" rel="noreferrer" className="text-sm font-semibold text-blue-700 hover:underline">
-        View monitoring history
+        View GitHub monitoring history
       </a>
     </CastodiaSection>
   );

@@ -1,4 +1,6 @@
-import { summarizeChecks, unknownChecks, type HealthCheck } from "./status";
+import { latestChecks, summarizeChecks, unknownChecks, type HealthCheck } from "./status";
+
+import { getScheduledHealth } from "./scheduled-storage";
 
 const repoApi = "https://api.github.com/repos/Castodia-LTD/Castodia";
 
@@ -13,7 +15,7 @@ async function githubJson(path: string) {
   return response.json();
 }
 
-export async function getDatabaseHealth(): Promise<HealthCheck[]> {
+async function getGitHubHealth(): Promise<HealthCheck[]> {
   try {
     const history = await githubJson("/actions/workflows/supabase-health.yml/runs?branch=main&status=completed&per_page=10");
     const run = Array.isArray(history.workflow_runs)
@@ -22,8 +24,15 @@ export async function getDatabaseHealth(): Promise<HealthCheck[]> {
       : undefined;
     if (!run) return unknownChecks();
     const result = await githubJson("/actions/runs/" + run.id + "/jobs?filter=latest&per_page=10");
-    return summarizeChecks(result.jobs);
+    return summarizeChecks(result.jobs).map(check => check.checkedAt ? {
+      ...check, source: run.event === "schedule" ? "GitHub schedule" : "GitHub manual",
+    } : check);
   } catch {
     return unknownChecks();
   }
+}
+
+export async function getDatabaseHealth(): Promise<HealthCheck[]> {
+  const [scheduled, github] = await Promise.all([getScheduledHealth(), getGitHubHealth()]);
+  return latestChecks(scheduled, github);
 }
