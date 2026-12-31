@@ -5,7 +5,7 @@ Vercel Schedules (public beta) invokes a private function every six hours at 02:
 Before production rollout:
 - Verify Vercel Schedules beta is enabled and supported for the team's existing plan. Do not upgrade or add a paid plan for this feature.
 - In production-only server environment variables, set CASTODIA_HEALTH_PRODUCTION_PUBLISHABLE_KEY and CASTODIA_HEALTH_STAGING_PUBLISHABLE_KEY to their respective Supabase publishable keys (never secret or service-role keys).
-- Provision a dedicated private Vercel Blob store for the monitoring snapshot under the included allowance; set CASTODIA_HEALTH_BLOB_TOKEN to its scoped read/write token in production only. Do not reuse a store holding customer files. The snapshot consists of environment, result and UTC timestamp only. It overwrites a single small object.
+- Provision a dedicated private Vercel Blob store for the monitoring snapshot under the included allowance; connect it to the app in production only with the prefix CASTODIA_HEALTH and no persistent read/write token. The Blob SDK uses CASTODIA_HEALTH_STORE_ID and Vercel's short-lived OIDC identity. Do not reuse a store holding customer files. The snapshot consists of environment, result and UTC timestamp only. It overwrites a single small object.
 - Deploy and confirm the schedule is registered in the production environment. Disable the preview schedule if registered; the handler also refuses preview/development execution.
 - Verify unauthenticated public requests cannot invoke the private function. Use Vercel's on-demand execution, confirm both checks and the snapshot on the authorised Core landing page, then verify a subsequent automatic run. Keep the GitHub and temporary fallback schedules until an actual automatic run is confirmed.
 
