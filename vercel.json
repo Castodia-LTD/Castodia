@@ -1,0 +1,14 @@
+{
+  "functions": {
+    "app/api/internal/database-health/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "castodia-database-health": {
+      "schedule": "47 2,8,14,20 * * *",
+      "timezone": "UTC",
+      "function": "api/internal/database-health"
+    }
+  }
+}
