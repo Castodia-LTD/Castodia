@@ -42,3 +42,23 @@ describe("Explicit CRM registration range",()=>{
     expect(()=>registrationDateFilter(new URLSearchParams("registrationPeriod=custom&from=2026-12-31&to=2026-12-01"))).toThrow();
   });
 });
+
+describe("Official CQC locations CSV (December 2026 format)",()=>{
+  it("recognises the full office-use ID headings and associated fields after the preamble",()=>{
+    const csv=[
+      "CQC Locations data,,,,,,,,,,,,,,",
+      ",,,,,,,,,,,,,,",
+      "This data was produced on 23 December 2026,,,,,,,,,,,,,,",
+      ",,,,,,,,,,,,,,",
+      "Name,Also known as,Address,Postcode,Phone number,Service's website (if available),Service types,Date of latest check,Specialisms/services,Provider name,Local authority,Region,Location URL,CQC Location ID (for office use only),CQC Provider ID (for office use only)",
+      "Synthetic Home,,Example Road,EX1 1AA,01234567890,example.org,Supported living,23/12/2026,Learning disabilities,Synthetic Care,Exeter,South West,https://www.cqc.org.uk/location/1-2,1-2,1-1",
+      "Another Site,,Example Lane,EX2 2AA,,example.org,Domiciliary care,,Adults,Synthetic Care,Exeter,South West,https://www.cqc.org.uk/location/1-3,1-3,1-1"
+    ].join("\n");
+    const result=importDirectory(csv);
+    expect(result.skipped).toBe(0);expect(result.providers).toHaveLength(1);
+    expect(result.providers[0]).toMatchObject({provider_id:"1-1",provider_name:"Synthetic Care",registered_on:null,latest_location_registration:null});
+    expect(result.providers[0].locations).toHaveLength(2);
+    expect(result.providers[0].locations[0]).toMatchObject({id:"1-2",website:"https://example.org/",specialisms:"Learning disabilities",reportDate:"23/12/2026",registeredOn:null});
+    expect(result.dateColumns).toBe(false);
+  });
+});
