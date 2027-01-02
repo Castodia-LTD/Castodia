@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateOnly, importDirectory, parseCsv, safeWebsite } from "./cqc";
+import { dateOnly, importDirectory, parseCsv, safeWebsite, registrationDateFilter } from "./cqc";
 describe("CQC provider directory",()=>{
   it("parses BOM, quoted commas and embedded newlines",()=>{
     expect(parseCsv('\uFEFFa,b\r\n"hello, world","line 1\nline 2"\r\n')).toEqual([["a","b"],["hello, world","line 1\nline 2"]]);
@@ -26,5 +26,19 @@ describe("CQC provider directory",()=>{
     expect(result.providers).toHaveLength(3);
     expect(result.skipped).toBe(0);
     expect(result.providers[0].locations[0].registrationStatus).toBe("Deregistered");
+  });
+});
+
+describe("Explicit CRM registration range",()=>{
+  it("accepts an inclusive custom provider range and each single bound",()=>{
+    const filter=(query:string)=>registrationDateFilter(new URLSearchParams(query));
+    expect(filter("registrationPeriod=custom&from=2026-12-01&to=2026-12-31")).toEqual({dateField:"registered_on",from:"2026-12-01",to:"2026-12-31"});
+    expect(filter("registrationPeriod=custom&from=2026-12-01")).toEqual({dateField:"registered_on",from:"2026-12-01",to:null});
+    expect(filter("registrationPeriod=custom&to=2026-12-31")).toEqual({dateField:"registered_on",from:null,to:"2026-12-31"});
+    expect(filter("")).toEqual({dateField:"registered_on",from:null,to:null});
+  });
+  it("keeps location dates separate and rejects reversed date ranges",()=>{
+    expect(registrationDateFilter(new URLSearchParams("dateKind=location&registrationPeriod=custom&from=2026-12-01")).dateField).toBe("latest_location_registration");
+    expect(()=>registrationDateFilter(new URLSearchParams("registrationPeriod=custom&from=2026-12-31&to=2026-12-01"))).toThrow();
   });
 });
