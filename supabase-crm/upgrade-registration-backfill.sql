@@ -54,7 +54,7 @@ $$;
 
 create or replace function crm.crm_cqc_registration_save(token uuid,results jsonb)
 returns integer language plpgsql security invoker set search_path='' as $$
-declare item jsonb; saved integer:=0; n integer; result_date date; result_status text;
+declare item jsonb; saved integer:=0; n integer; result_date date; result_status text; provider_status text;
 begin
   perform 1 from crm.crm_cqc_api_lease where singleton and lease_token=token and lease_until>clock_timestamp() for update;
   if not found then raise exception 'CQC lease expired'; end if;
@@ -66,7 +66,9 @@ begin
     if result_status is null or result_status not in ('dated','date_unavailable','not_found') or
       (result_status='dated') is distinct from (result_date is not null) or
       (item->>'id') !~ '^[A-Za-z0-9-]{1,80}$' then raise exception 'Invalid registration result'; end if;
-    update crm.crm_providers set registered_on=result_date,registration_checked_at=clock_timestamp(),registration_lookup_status=result_status
+    provider_status:=case lower(item->>'registrationStatus') when 'registered' then 'Registered' when 'deregistered' then 'Deregistered' else null end;
+    update crm.crm_providers set registered_on=result_date,registration_checked_at=clock_timestamp(),registration_lookup_status=result_status,
+      cqc_details=case when result_status='not_found' then cqc_details else cqc_details||jsonb_build_object('registeredOn',result_date)||case when provider_status is null then '{}'::jsonb else jsonb_build_object('status',provider_status) end end
       where cqc_provider_id=item->>'id' and merged_into is null and registered_on is null and registration_checked_at is null;
     get diagnostics n=row_count;
     saved:=saved+n;

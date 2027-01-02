@@ -8,7 +8,7 @@ export const maxDuration=60;
 
 const BACKFILL_BATCH=20;
 const BACKFILL_BUDGET_MS=35000;
-type RegistrationResult={id:string;registeredOn:string|null;status:"dated"|"date_unavailable"|"not_found"};
+type RegistrationResult={id:string;registeredOn:string|null;status:"dated"|"date_unavailable"|"not_found";registrationStatus?:string};
 
 async function refreshRegistrationDates(db:NonNullable<Awaited<ReturnType<typeof salesAccess>>["db"]>,token:string,key:string,limit:number){
   const {data:ids,error}=await db.rpc("crm_cqc_registration_candidates",{token,batch_size:limit});
@@ -22,7 +22,7 @@ async function refreshRegistrationDates(db:NonNullable<Awaited<ReturnType<typeof
     if(results.length&&Date.now()-started>BACKFILL_BUDGET_MS)break;
     try{
       const provider=await client.provider(id);
-      results.push({id,registeredOn:provider.registeredOn,status:provider.registeredOn?"dated":"date_unavailable"});
+      results.push({id,registeredOn:provider.registeredOn,status:provider.registeredOn?"dated":"date_unavailable",registrationStatus:provider.status});
     }catch(e){
       if(e instanceof CqcHttpError&&e.status===404){
         results.push({id,registeredOn:null,status:"not_found"});
