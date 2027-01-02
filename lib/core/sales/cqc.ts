@@ -99,24 +99,27 @@ export function safeWebsite(value: string): string {
 }
 export function importDirectory(text:string): { providers:CqcProvider[]; skipped:number; columns:string[]; dateColumns:boolean } {
   const rows=parseCsv(text);
-  const headerIndex=rows.findIndex(r=>r.some(c=>normalize(c)==="providerid"||normalize(c)==="cqcproviderid") && r.some(c=>normalize(c)==="locationid"||normalize(c)==="cqclocationid"));
+  const providerIdHeaders=["Provider ID","CQC Provider ID","CQC Provider ID (for office use only)"];
+  const locationIdHeaders=["Location ID","CQC Location ID","CQC Location ID (for office use only)"];
+  const providerIdKeys=providerIdHeaders.map(normalize),locationIdKeys=locationIdHeaders.map(normalize);
+  const headerIndex=rows.findIndex(r=>r.some(c=>providerIdKeys.includes(normalize(c)))&&r.some(c=>locationIdKeys.includes(normalize(c))));
   if(headerIndex<0) throw new Error("Expected CQC Provider ID and Location ID columns. Download the care directory CSV from CQC.");
   const columns=rows[headerIndex]; const headers=columns.map(normalize);
   const index=(...keys:string[])=>keys.map(normalize).map(k=>headers.indexOf(k)).find(i=>i>=0)??-1;
   const grouped=new Map<string,CqcProvider>(); let skipped=0;
   for(const row of rows.slice(headerIndex+1)){
     const pick=(...keys:string[])=> (row[index(...keys)]??"").trim().slice(0,2000);
-    const pid=pick("Provider ID","CQC Provider ID"); const lid=pick("Location ID","CQC Location ID");
+    const pid=pick(...providerIdHeaders); const lid=pick(...locationIdHeaders);
     const name=pick("Provider Name","Registered Provider Name","Provider");
     if(!validId(pid)||!validId(lid)||!name){skipped++;continue;}
     const status=pick("Location Registration Status","Registration Status");
     const location:CqcLocation={
       id:lid,name:pick("Location Name","Name"),address:[pick("Location Address","Address","Location Address Line 1","Location Address 1","Address Line 1"),pick("Location Address Line 2","Location Address 2","Address Line 2"),pick("Location Town City","Location Town","Town City","Town","City"),pick("Location County","County")].filter(Boolean).join(", "),
       postcode:pick("Location Postcode","Postcode","Postal Code"), region:pick("Location Region","Region"), localAuthority:pick("Location Local Authority","Local Authority","Local Authority Name"),
-      phone:pick("Location Phone Number","Location Telephone Number","Location Telephone","Phone Number","Telephone","Phone"), website:safeWebsite(pick("Location Website","Location Website Address","Website","Provider Website")),
+      phone:pick("Location Phone Number","Location Telephone Number","Location Telephone","Phone Number","Telephone","Phone"), website:safeWebsite(pick("Location Website","Location Website Address","Website","Provider Website","Service's website (if available)")),
       serviceTypes:pick("Service Types","Service Type","Location Service Types","Location Service Type","Type of Service"),
-      specialisms:pick("Specialisms","Specialism","Location Specialisms","Service User Bands"),activities:pick("Regulated Activities","Location Regulated Activities"),
-      rating:pick("Overall Rating","Location Overall Rating","Rating"),reportDate:pick("Report Publication Date","Latest Report Publication Date","Last Inspection Date","Last Check Date"),
+      specialisms:pick("Specialisms","Specialism","Location Specialisms","Service User Bands","Specialisms/services"),activities:pick("Regulated Activities","Location Regulated Activities"),
+      rating:pick("Overall Rating","Location Overall Rating","Rating"),reportDate:pick("Report Publication Date","Latest Report Publication Date","Last Inspection Date","Last Check Date","Date of latest check"),
       registeredOn:dateOnly(pick("Location Registration Date","Location Registration Start Date","Location Start Date","Registration Date")),registrationStatus:status,beds:pick("Number of Beds","Care Home Beds","Number of Care Home Beds","Beds")
     };
     let p=grouped.get(pid);
