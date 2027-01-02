@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { salesAccess, reply } from "@/lib/core/sales/server";
 import { dateOnly, stages, leadSources, registrationDateFilter, registrationDateWindow, isNewlyRegistered } from "@/lib/core/sales/cqc";
 import { validateCqcId, validateLead } from "@/lib/core/sales/manualLead";
+import { targetMarketOrFilter } from "@/lib/core/sales/market";
 import { randomUUID } from "node:crypto";
 export const dynamic="force-dynamic";
 const validId=(v:unknown):v is string=>typeof v==="string"&&/^[A-Za-z0-9-]{1,80}$/.test(v);
@@ -13,6 +14,8 @@ export async function GET(request:NextRequest){
     const p=request.nextUrl.searchParams;
     const page=Math.max(0,Math.min(10000,Math.floor(Number(p.get("page"))||0)));
     let q=a.db.from("crm_providers").select("*",{count:"exact"}).is("merged_into",null);
+    // Only the display query is scoped; imports and change feeds remain unfiltered.
+    if(p.get("market")==="target")q=q.or(targetMarketOrFilter);
     if(p.get("q"))q=q.ilike("combined_search","%"+search(p.get("q"))+"%");
     if(p.get("region"))q=q.ilike("combined_regions","%"+search(p.get("region"))+"%");
     if(p.get("type"))q=q.ilike("combined_service_types","%"+search(p.get("type"))+"%");
