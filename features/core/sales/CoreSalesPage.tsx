@@ -189,9 +189,11 @@ function Detail({p,onSaved,onOpen}:{p:Prospect;onSaved:()=>void;onOpen:(id:strin
   </div>;
 }
 function CqcSyncPanel({onDone}:{onDone:()=>void}){
-  const [status,setStatus]=useState<{configured:boolean;feeds:{kind:string;completed_through:string;window_start:string|null;window_end:string|null;page:number;item_offset:number;last_success_at:string|null}[]}|null>(null);
+  const [status,setStatus]=useState<{configured:boolean;feeds:{kind:string;completed_through:string;window_start:string|null;window_end:string|null;page:number;item_offset:number;last_success_at:string|null}[];registration:{total:number;dated:number;pending:number;unavailable:number}}|null>(null);
   const [busy,setBusy]=useState("");const [msg,setMsg]=useState("");
   const endpoint="/api/core/sales/cqc-sync";
+  const stopRegistration=useRef(false);
+  useEffect(()=>()=>{stopRegistration.current=true;},[]);
   async function check(){try{setStatus(await api("GET","",undefined,endpoint));}catch(e){setMsg(message(e));}}
   async function run(kind:string){
     setBusy(kind);setMsg("");
@@ -200,6 +202,21 @@ function CqcSyncPanel({onDone}:{onDone:()=>void}){
       setMsg(r.status==="caught_up"?"Feed caught up.":r.processed+" changes checked · "+r.created+" new leads · "+r.updated+" refreshed · "+r.skipped+" skipped. "+(r.status==="window_complete"?"Time window completed.":"Continue to process the next batch."));
       await check();onDone();
     }catch(e){setMsg(message(e));}finally{setBusy("");}
+  }
+  async function refreshRegistration(){
+    setBusy("registration");setMsg("");stopRegistration.current=false;
+    let checked=0,dated=0,unavailable=0;
+    try{
+      while(checked<2000&&!stopRegistration.current){
+        const r=await api("POST","",{kind:"registration",limit:Math.min(20,2000-checked)},endpoint);
+        if(r.status==="caught_up")break;
+        if(!Number.isInteger(r.processed)||r.processed<1||r.processed>20)throw new Error("Unexpected registration refresh result. Progress retained.");
+        checked+=r.processed;dated+=r.dated;unavailable+=r.unavailable;
+        setMsg(checked+" / 2,000 providers checked · "+dated+" dates saved · "+unavailable+" dates unavailable.");
+      }
+      setMsg(checked+" providers checked · "+dated+" dates saved · "+unavailable+" dates unavailable. "+(stopRegistration.current?"Paused.":"Pull completed.")+" Start another pull to continue.");
+    }catch(e){setMsg(message(e));}
+    finally{await check();onDone();setBusy("");}
   }
   return <details className={panel} onToggle={e=>{if(e.currentTarget.open&&!status)void check();}}>
     <summary className="cursor-pointer font-semibold text-teal-800">Synchronise CQC API changes</summary>
@@ -211,6 +228,15 @@ function CqcSyncPanel({onDone}:{onDone:()=>void}){
         {feed.window_end&&<p>Current window to {new Date(feed.window_end).toLocaleString("en-GB")} · page {feed.page}, offset {feed.item_offset}</p>}
         <button type="button" className={button+" mt-2"} disabled={!!busy||!status.configured} onClick={()=>void run(feed.kind)}>{busy===feed.kind?"Syncing…":"Sync next "+feed.kind+" batch"}</button>
       </div>)}
+      {status?.registration&&<div className="rounded-lg border p-3 space-y-2 text-sm">
+        <b>Provider registration dates</b>
+        <p>{status.registration.dated.toLocaleString("en-GB")} of {status.registration.total.toLocaleString("en-GB")} CQC providers have a registration date. {status.registration.pending.toLocaleString("en-GB")} awaiting lookup; {status.registration.unavailable.toLocaleString("en-GB")} checked with no date returned.</p>
+        <p className="text-slate-600">Refresh dates from CQC in resumable batches of up to 2,000. Keep this page open while the pull runs; completed lookups are saved even if you pause or close it. Unknown dates remain unknown.</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={button} disabled={!!busy||!status.configured||status.registration.pending===0} onClick={()=>void refreshRegistration()}>{busy==="registration"?"Refreshing dates…":"Refresh up to 2,000 registration dates"}</button>
+          {busy==="registration"&&<button type="button" className={outline} onClick={()=>{stopRegistration.current=true;setMsg("Pausing after the current batch…");}}>Pause after current batch</button>}
+        </div>
+      </div>}
       <button className={outline} type="button" disabled={!!busy} onClick={()=>void check()}>Refresh sync status</button>
       {msg&&<p role="status" className="text-sm text-slate-700">{msg}</p>}
     </div>
