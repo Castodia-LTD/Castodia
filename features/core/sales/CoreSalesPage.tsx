@@ -307,13 +307,11 @@ export default function CoreSalesPage(){
       <Label name="CQC provider status"><select className={input} value={registrationStatus} onChange={e=>setRegistrationStatus(e.target.value)}><option value="">All statuses</option><option value="Registered">Registered</option><option value="Deregistered">Deregistered</option></select></Label>
       <Label name="Registration date refers to"><select className={input} value={dateKind} onChange={e=>setDateKind(e.target.value)}><option value="provider">Provider registration</option><option value="location">Newest location registration</option></select></Label>
       <Label name="Registration period"><select className={input} value={registrationPeriod} onChange={e=>{setRegistrationPeriod(e.target.value);setFrom("");setTo("");}}><option value="">Any time</option>{registrationPeriods.map(days=><option key={days} value={days}>Last {days} days</option>)}<option value="custom">Custom date range</option></select></Label>
-      {registrationPeriod==="custom"&&<>
-        <Label name="Registered from"><input className={input} type="date" max={to||undefined} value={from} onChange={e=>setFrom(e.target.value)}/></Label>
-        <Label name="Registered to"><input className={input} type="date" min={from||undefined} value={to} onChange={e=>setTo(e.target.value)}/></Label>
-      </>}
+      <Label name="Registration date from"><input className={input} type="date" max={to||undefined} value={from} onChange={e=>{setFrom(e.target.value);setRegistrationPeriod(e.target.value||to?"custom":"");}}/></Label>
+      <Label name="Registration date to"><input className={input} type="date" min={from||undefined} value={to} onChange={e=>{setTo(e.target.value);setRegistrationPeriod(from||e.target.value?"custom":"");}}/></Label>
       <Label name="Follow-ups"><select className={input} value={follow} onChange={e=>setFollow(e.target.value)}><option value="">All</option><option value="1">Scheduled</option><option value="due">Due or overdue</option></select></Label>
       </div>
-      <p className="text-xs text-slate-600">Use provider registration to find newly registered providers, rather than new locations of existing companies. Results show the newest selected registration dates first.</p>
+      <p className="text-xs text-slate-600">Choose a registration period or enter a from and/or to date. Date bounds are inclusive; leave either blank for an open-ended range. Provider registration finds new providers rather than new locations. Results show the newest selected registration dates first.</p>
       <div className="flex gap-2"><button className={button}>Apply filters</button><button type="button" className={outline} onClick={()=>{setFilters("");setPage(0);setSelected("");setQ("");setRegion("");setType("");setStage("");setFrom("");setTo("");setDateKind("provider");setRegistrationPeriod("");setFollow("");setSource("");setRegistrationStatus("");reload();}}>Clear filters</button></div>
     </form>
     <div className="flex flex-wrap gap-2">{stages.map(s=><StageBadge key={s[0]} stage={s[0]}/>)}</div>
